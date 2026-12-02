@@ -179,7 +179,7 @@ final class LowPowerMonitor {
             queue: .main
         ) { [weak self] _ in
             let value = ProcessInfo.processInfo.isLowPowerModeEnabled
-            Task { @MainActor in self?.isOn = value }
+            Task { @MainActor [weak self] in self?.isOn = value }
         }
     }
 }

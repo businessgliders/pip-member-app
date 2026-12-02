@@ -1,7 +1,7 @@
 import Foundation
 
 /// Class families, mapped from `class_code` prefixes. Used for photos and filters only.
-enum ClassFamily: String, CaseIterable, Identifiable, Hashable, Sendable {
+nonisolated enum ClassFamily: String, CaseIterable, Identifiable, Hashable, Sendable {
     case sculpt, core, rise, poise, rose, jump, intro
 
     var id: String { rawValue }

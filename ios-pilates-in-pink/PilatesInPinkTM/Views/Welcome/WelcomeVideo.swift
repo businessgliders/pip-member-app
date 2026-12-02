@@ -93,7 +93,7 @@ final class LoopingPlayerView: UIView {
         playerLayer.opacity = 0
         readyObservation = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
             let ready = layer.isReadyForDisplay
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 guard let self, ready else { return }
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct HeroSlide: Identifiable, Equatable {
+nonisolated struct HeroSlide: Identifiable, Equatable {
     typealias Action = HomeBanner.Action
     let id: String
     /// Bundled photo: used when there's no `imageURL`, or it fails to load.

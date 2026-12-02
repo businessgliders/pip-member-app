@@ -36,7 +36,7 @@ struct FriendlyError: Identifiable, Equatable {
 
         var text = error.localizedDescription
         if let pg = error as? PostgrestError {
-            text = [pg.message, pg.detail ?? "", pg.hint ?? ""].joined(separator: " ")
+            text = [pg.message, pg.details ?? "", pg.hint ?? ""].joined(separator: " ")
         }
         let lower = text.lowercased()
 

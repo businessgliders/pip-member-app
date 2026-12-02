@@ -47,7 +47,7 @@ nonisolated enum StudioTime {
         return f
     }()
 
-    nonisolated(unsafe) private static let fallbackParsers: [DateFormatter] = [
+    private static let fallbackParsers: [DateFormatter] = [
         "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXXXX",
         "yyyy-MM-dd HH:mm:ss.SSSSSSXXXXX",
         "yyyy-MM-dd HH:mm:ssXXXXX",
