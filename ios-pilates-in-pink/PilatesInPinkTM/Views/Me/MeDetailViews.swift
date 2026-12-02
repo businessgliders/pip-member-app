@@ -17,9 +17,9 @@ struct ReservationsView: View {
                     }
                     .cardStyle(padding: 18)
                 } else if let error = store.bookingsError, store.bookings.isEmpty {
-                    ErrorCard(error: error, actionTitle: "Try again") {
+                    ErrorCard(error: error, actionTitle: "Try again", action: {
                         Task { await store.refreshBookings() }
-                    }
+                    })
                 } else if store.upcomingBookings.isEmpty {
                     EmptyStateCard(
                         systemImage: "calendar",
@@ -110,9 +110,9 @@ struct CreditsView: View {
                     .padding(.horizontal, 18)
                     .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
                 } else if let error = store.creditsError {
-                    ErrorCard(error: error, actionTitle: "Try again") {
+                    ErrorCard(error: error, actionTitle: "Try again", action: {
                         Task { await store.refreshCredits() }
-                    }
+                    })
                 } else if store.hasLoadedCredits {
                     EmptyStateCard(
                         systemImage: "creditcard",

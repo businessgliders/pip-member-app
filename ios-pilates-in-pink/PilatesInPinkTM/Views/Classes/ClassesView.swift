@@ -187,9 +187,9 @@ struct ClassesView: View {
                 }
             }
         } else if let error = vm.error, vm.sessions.isEmpty {
-            ErrorCard(error: error, actionTitle: "Try again") {
+            ErrorCard(error: error, actionTitle: "Try again", action: {
                 Task { await vm.load() }
-            }
+            })
             .padding(.horizontal, 20)
         } else if vm.filteredSessionsForSelectedDay.isEmpty {
             emptyDay

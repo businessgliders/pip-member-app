@@ -227,9 +227,9 @@ struct ClassDetailView: View {
     @ViewBuilder
     private var loadingOrError: some View {
         if let error = vm.loadError {
-            ErrorCard(error: error, actionTitle: "Try again") {
+            ErrorCard(error: error, actionTitle: "Try again", action: {
                 Task { await vm.load(store: store) }
-            }
+            })
         } else {
             loadingSkeleton
         }
