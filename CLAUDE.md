@@ -133,7 +133,7 @@ All calls go through `StudioService`. Map error codes to friendly copy in `Frien
 - **Members:** Supabase Auth with email + password, email code, or phone code. Phone codes need Twilio Verify in Supabase, which isn't set up yet, so the app falls back to email with a friendly message.
 - **On confirmation,** the trigger `private.handle_auth_user` links an existing profile (matched by email or phone, e.g. one front desk created or imported from Kenko) or creates one, and makes the person a studio client.
 - **Session:** the SDK's built-in session storage with auto-refresh. The root view switches only on `authStateChanges`.
-- **Sign-in flow (Posh-style):** phone first, then a 6-digit code (`.oneTimeCode`). Email path: email and password on one screen (`.username` / `.password`, so Apple Passwords fills both), plus "Email me a code instead" and "Forgot password?". New members go through onboarding (name and terms, photo, birthday, notifications), then the finale.
+- **Sign-in flow (Posh-style):** phone first, then a 6-digit code (`.oneTimeCode`). Email path is passwordless too: email, then a 6-digit code (new emails get an account, like phone). "Use a password" opens email + password (`.username` / `.password`, so Apple Passwords fills both) with "Forgot password?" and "Create an account". Supabase email codes are set to 6 digits; emails send through Resend SMTP as hello@pilatesinpinkstudio.com. New members go through onboarding (name and terms, photo, birthday, notifications), then the finale.
 - **Emails use codes, never links.** No email opens a browser or localhost. The Supabase templates send `{{ .Token }}`; GS is setting those up, plus Resend SMTP from hello@pilatesinpinkstudio.com.
 
 ## 8. Backlog, in order
