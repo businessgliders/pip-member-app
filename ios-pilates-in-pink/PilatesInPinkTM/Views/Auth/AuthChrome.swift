@@ -398,10 +398,10 @@ extension AnyTransition {
     }
 }
 
-/// Placeholder legal links — replace with the real pages.
+/// The studio's legal pages on its website.
 enum LegalLinks {
-    static let terms = URL(string: "https://www.pilatesinpinkstudio.com")!
-    static let privacy = URL(string: "https://www.pilatesinpinkstudio.com")!
+    static let terms = URL(string: "https://www.pilatesinpinkstudio.com/terms")!
+    static let privacy = URL(string: "https://www.pilatesinpinkstudio.com/privacy-policy")!
 }
 
 /// "I agree to the Terms and Privacy Policy", with both links opening in a Safari sheet
