@@ -28,6 +28,7 @@ enum AppRoute: Hashable {
     case classDetail(ClassRoute)
     case reservations
     case credits
+    case shop
     case notifications
     case account
 }

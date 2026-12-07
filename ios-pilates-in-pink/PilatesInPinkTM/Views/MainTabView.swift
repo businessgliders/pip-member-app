@@ -94,6 +94,7 @@ struct AppDestination: View {
         case .classDetail(let classRoute): ClassDetailView(route: classRoute)
         case .reservations: ReservationsView()
         case .credits: CreditsView()
+        case .shop: ShopView()
         case .notifications: NotificationsView()
         case .account: AccountDetailsView()
         }

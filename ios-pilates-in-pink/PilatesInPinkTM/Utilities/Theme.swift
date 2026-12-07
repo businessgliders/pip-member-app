@@ -253,6 +253,12 @@ enum Typo {
     static var secondary: Font { font(14, .regular, relativeTo: .subheadline) }
     static var label: Font { font(12, .medium, relativeTo: .caption) }
     static var button: Font { font(14, .medium, relativeTo: .callout) }
+
+    /// Serif italic for shop headings, echoing the pricing site ("Memberships").
+    static func serif(_ size: CGFloat, relativeTo style: Font.TextStyle = .title2) -> Font {
+        let scaled = UIFontMetrics(forTextStyle: style.uiTextStyle).scaledValue(for: size)
+        return .system(size: scaled, weight: .regular, design: .serif).italic()
+    }
 }
 
 extension Font.TextStyle {

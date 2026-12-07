@@ -44,7 +44,7 @@ struct FriendlyError: Identifiable, Equatable {
             return FriendlyError(
                 kind: .outOfCredits,
                 title: "You're out of credits",
-                message: "Top up to book this class. Online purchases are coming soon — the front desk is happy to help in the meantime."
+                message: "Pick a class pack or membership to book this class."
             )
         }
         if (lower.contains("station") || lower.contains("reformer"))

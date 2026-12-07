@@ -63,6 +63,7 @@ struct ErrorCard: View {
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
     var onDismiss: (() -> Void)? = nil
+    @State private var isShowingShop = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -92,15 +93,18 @@ struct ErrorCard: View {
                 }
             }
             if error.kind == .outOfCredits {
-                Button {} label: { Text("Buy credits — coming soon") }
-                    .buttonStyle(PillButtonStyle(kind: .secondary))
-                    .disabled(true)
+                Button { isShowingShop = true } label: { Text("Get more classes") }
+                    .buttonStyle(PillButtonStyle())
             } else if let actionTitle, let action {
                 Button(actionTitle, action: action)
                     .buttonStyle(PillButtonStyle(kind: .secondary))
             }
         }
         .cardStyle(padding: 18)
+        .sheet(isPresented: $isShowingShop) {
+            NavigationStack { ShopView(isSheet: true) }
+                .presentationCornerRadius(Theme.sheetRadius)
+        }
     }
 
     private var icon: String {

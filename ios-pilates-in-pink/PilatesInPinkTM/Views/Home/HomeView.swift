@@ -241,9 +241,9 @@ struct HomeView: View {
         return name.isEmpty ? part : "\(part), \(name)"
     }
 
-    /// "12 credits" / "Unlimited": always in view; opens the credits page.
+    /// "12 credits" / "Unlimited": always in view; opens the Studio Shop.
     private var creditsPill: some View {
-        Button { router.openMe(.credits) } label: {
+        Button { router.homePath.append(.shop) } label: {
             HStack(spacing: 6) {
                 Image(systemName: store.credits?.isUnlimited == true ? "infinity" : "circle.hexagongrid")
                     .font(.system(size: 12, weight: .regular))

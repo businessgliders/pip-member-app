@@ -117,16 +117,17 @@ struct CreditsView: View {
                     EmptyStateCard(
                         systemImage: "creditcard",
                         title: "No credits yet",
-                        message: "Visit the front desk or our website to pick a membership or class pack."
+                        message: "Pick an intro offer, a class pack or a membership to start booking."
                     )
                 } else {
                     SkeletonBlock(height: 160, radius: Theme.cardRadius)
                 }
 
-                Button {} label: { Text("Buy credits — coming soon") }
-                    .buttonStyle(PillButtonStyle(kind: .secondary))
-                    .disabled(true)
-                    .padding(.top, 12)
+                NavigationLink(value: AppRoute.shop) {
+                    Text("Get more classes")
+                }
+                .buttonStyle(PillButtonStyle())
+                .padding(.top, 12)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 32)
