@@ -3,13 +3,14 @@ import Observation
 import SwiftUI
 
 enum AppTab: Int, CaseIterable, Hashable {
-    case home, classes, card, me
+    case home, classes, card, shop, me
 
     var title: String {
         switch self {
         case .home: "Home"
         case .classes: "Classes"
         case .card: "Card"
+        case .shop: "Shop"
         case .me: "Me"
         }
     }
@@ -19,7 +20,20 @@ enum AppTab: Int, CaseIterable, Hashable {
         case .home: "house"
         case .classes: "calendar"
         case .card: "qrcode"
+        case .shop: "bag"
         case .me: "person"
+        }
+    }
+}
+
+/// The Shop tab's two aisles.
+enum ShopAisle: String, CaseIterable, Hashable {
+    case classes, merch
+
+    var title: String {
+        switch self {
+        case .classes: "Classes"
+        case .merch: "Merch"
         }
     }
 }
@@ -45,6 +59,9 @@ final class Router {
     var homePath: [AppRoute] = []
     var classesPath: [AppRoute] = []
     var cardPath: [AppRoute] = []
+    var shopPath: [AppRoute] = []
+    /// Which aisle the Shop tab shows.
+    var shopAisle: ShopAisle = .classes
     var mePath: [AppRoute] = []
 
     /// A class family the Classes tab should filter by next time it appears.
@@ -56,7 +73,7 @@ final class Router {
     var classesSelection: ClassRoute?
 
     enum TabSource: String {
-        case tabBar, openClasses, openMe, openCard
+        case tabBar, openClasses, openMe, openCard, openShop
     }
 
     /// The single place `selectedTab` changes.
@@ -90,6 +107,7 @@ final class Router {
             classesPath = []
             classesSelection = nil
         case .card: cardPath = []
+        case .shop: shopPath = []
         case .me: mePath = []
         }
     }
@@ -115,6 +133,7 @@ final class Router {
         case .home: homePath.append(route)
         case .classes: classesPath.append(route)
         case .card: cardPath.append(route)
+        case .shop: shopPath.append(route)
         case .me: mePath.append(route)
         }
     }
@@ -123,6 +142,13 @@ final class Router {
     func openCard() {
         guard select(.card, source: .openCard) else { return }
         cardPath = []
+    }
+
+    /// Opens the Shop tab at its top. Every "get more classes" button lands here.
+    func openShop(_ aisle: ShopAisle = .classes) {
+        guard select(.shop, source: .openShop) else { return }
+        shopAisle = aisle
+        shopPath = []
     }
 
     func openMe(_ route: AppRoute? = nil) {

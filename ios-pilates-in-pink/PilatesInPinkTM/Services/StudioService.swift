@@ -68,6 +68,25 @@ nonisolated struct StudioService: Sendable {
         return try decode([ShopProduct].self, from: response.data)
     }
 
+    /// The member's own usage and the database's suggestion for what to buy next.
+    func shopInsights() async throws -> ShopInsights? {
+        let response = try await client
+            .rpc("get_shop_insights", params: OrganizationParams(p_organization_id: StudioConstants.organizationId))
+            .execute()
+        if let rows = try? decode([ShopInsights].self, from: response.data) {
+            return rows.first
+        }
+        return try decode(ShopInsights.self, from: response.data)
+    }
+
+    /// Studio merch (picked up at the studio).
+    func merchProducts() async throws -> [MerchProduct] {
+        let response = try await client
+            .rpc("get_merch_products", params: OrganizationParams(p_organization_id: StudioConstants.organizationId))
+            .execute()
+        return try decode([MerchProduct].self, from: response.data)
+    }
+
     /// The signed-in member's profile (one row).
     func profile() async throws -> MemberProfile? {
         let response = try await client.rpc("get_my_profile").execute()

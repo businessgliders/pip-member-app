@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "merch_bottle.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

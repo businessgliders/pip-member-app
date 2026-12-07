@@ -1,91 +1,52 @@
 import SwiftUI
 
-/// Loads the shop's price list. The database decides what this member may buy.
-@Observable
-final class ShopStore {
-    private(set) var products: [ShopProduct] = []
-    private(set) var error: FriendlyError?
-    private(set) var hasLoaded = false
-    private let service = StudioService()
-
-    func load() async {
-        let service = self.service
-        let result = await captureResult { try await service.shopProducts() }
-        switch result {
-        case .success(let rows):
-            products = rows
-            error = nil
-        case .failure(let err):
-            if FriendlyError.isCancellation(err) { return }
-            if products.isEmpty { error = FriendlyError.from(err) }
-        }
-        hasLoaded = true
-    }
-
-    var isReturning: Bool { products.first?.clientStatus == "returning" }
-    var intro: ShopProduct? { products.first { $0.kindValue == .intro } }
-    var obsessed: ShopProduct? { products.first { $0.kindValue == .membership && $0.isObsessed } }
-    var packs: [ShopProduct] { products.filter { $0.kindValue == .pack } }
-    var shareables: [ShopProduct] { products.filter { $0.kindValue == .shareable } }
-    var giftCard: ShopProduct? { products.first { $0.kindValue == .giftCard } }
-
-    private var valueMemberships: [ShopProduct] {
-        products.filter { $0.kindValue == .membership && !$0.isObsessed }
-    }
-
-    /// True when the value memberships come in both a 3-month and a no-commitment version.
-    var offersCommitmentChoice: Bool {
-        valueMemberships.contains { $0.hasCommitment } && valueMemberships.contains { !$0.hasCommitment }
-    }
-
-    func memberships(committed: Bool) -> [ShopProduct] {
-        guard offersCommitmentChoice else { return valueMemberships }
-        return valueMemberships.filter { $0.hasCommitment == committed }
-    }
-
-    /// The 3-month commitment months, for the toggle label ("3 months").
-    var commitmentMonths: Int? {
-        valueMemberships.compactMap(\.commitmentMonths).filter { $0 > 0 }.min()
-    }
-}
-
-/// The Studio Shop: intro offers, memberships, class packs, shareable packs and gift cards,
-/// styled after pricing.pilatesinpinkstudio.com. Prices, eligibility and per-class prices
-/// all come from `get_shop_products`; payment switches on once Stripe is connected.
+/// The Studio Shop (its own tab): two aisles, Classes and Merch.
+///
+/// Classes leads with the member's own balance and quick top-ups, then the database's
+/// suggestion for them (the intro, a membership that would save money, or an upgrade), then the
+/// full price list. Prices, eligibility, usage and savings all come from the database
+/// (`get_shop_products`, `get_shop_insights`, `get_merch_products`); payment switches on once
+/// Stripe is connected.
 struct ShopView: View {
-    /// Shown as a sheet (from "You're out of credits"): adds a Close button.
+    /// Shown as a sheet (from "You're out of credits"): classes only, with a Close button.
     var isSheet = false
 
     @Environment(StudioStore.self) private var studio
+    @Environment(ShopStore.self) private var shop
+    @Environment(Router.self) private var router
     @Environment(\.calmMotion) private var calm
     @Environment(\.dismiss) private var dismiss
-    @State private var shop = ShopStore()
     @State private var committed = true
     @State private var selected: ShopProduct?
+    @State private var selectedMerch: MerchProduct?
     @State private var isFinding = false
     @State private var pendingFromFinder: ShopProduct?
     @State private var appeared = false
     @State private var isHeroCovered = false
 
-    private let heroHeight: CGFloat = 320
+    private let heroHeight: CGFloat = 300
+
+    private var aisle: ShopAisle { isSheet ? .classes : router.shopAisle }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                hero
-                    .slideOverHeader(calm: calm)
-                sheet
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    hero
+                        .slideOverHeader(calm: calm)
+                    sheet(proxy)
+                }
+            }
+            .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: Bool.self) { geo in
+                geo.contentOffset.y + geo.contentInsets.top > heroHeight - Theme.sheetRadius - 100
+            } action: { _, covered in
+                withAnimation(Motion.fade) { isHeroCovered = covered }
             }
         }
-        .scrollIndicators(.hidden)
         .ignoresSafeArea(.container, edges: .top)
-        .onScrollGeometryChange(for: Bool.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top > heroHeight - Theme.sheetRadius - 100
-        } action: { _, covered in
-            withAnimation(Motion.fade) { isHeroCovered = covered }
-        }
         .background(Theme.background.ignoresSafeArea())
-        .navigationTitle(isHeroCovered ? "Studio Shop" : "")
+        .navigationTitle(isHeroCovered ? (aisle == .merch ? "Merch" : "Studio Shop") : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(isHeroCovered ? .visible : .hidden, for: .navigationBar)
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
@@ -102,11 +63,16 @@ struct ShopView: View {
             withAnimation(Motion.choose(Motion.easeLong, calm: calm)) { appeared = true }
         }
         .refreshable {
-            await shop.load()
+            await shop.load(force: true)
             await studio.refreshCredits()
         }
         .sheet(item: $selected) { product in
             PlanSheet(product: product)
+        }
+        .sheet(item: $selectedMerch) { item in
+            MerchSheet(item: item, pairWith: shop.merch(slug: item.pairWithSlug)) { next in
+                selectedMerch = next
+            }
         }
         .sheet(isPresented: $isFinding, onDismiss: {
             if let product = pendingFromFinder {
@@ -127,7 +93,15 @@ struct ShopView: View {
     private var hero: some View {
         Color.clear
             .frame(height: heroHeight)
-            .overlay { StudioPhoto(name: "hero_3", fallbacks: ["studio_brampton"], alignment: .top, tone: .deep) }
+            .overlay {
+                ZStack {
+                    StudioPhoto(name: "hero_3", fallbacks: ["studio_brampton"], alignment: .top, tone: .deep)
+                        .opacity(aisle == .classes ? 1 : 0)
+                    StudioPhoto(name: "merch_tote", fallbacks: ["studio_brampton"], alignment: .top, tone: .deep)
+                        .opacity(aisle == .merch ? 1 : 0)
+                }
+                .animation(Motion.choose(Motion.easeLong, calm: calm), value: aisle)
+            }
             .overlay {
                 LinearGradient(
                     stops: [
@@ -140,10 +114,11 @@ struct ShopView: View {
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 8) {
-                    EyebrowText("The Studio Shop", color: .white.opacity(0.85))
-                    Text("Find your rhythm.")
+                    EyebrowText(aisle == .merch ? "The Merch Collection" : "The Studio Shop", color: .white.opacity(0.85))
+                    Text(aisle == .merch ? "Wear the movement." : "Find your rhythm.")
                         .font(Typo.serif(38, relativeTo: .largeTitle))
                         .foregroundStyle(.white)
+                        .contentTransition(.opacity)
                         .accessibilityAddTraits(.isHeader)
                 }
                 .padding(.horizontal, 24)
@@ -155,29 +130,18 @@ struct ShopView: View {
 
     // MARK: Sheet
 
-    private var sheet: some View {
-        VStack(alignment: .leading, spacing: 40) {
-            if let error = shop.error, shop.products.isEmpty {
-                ErrorCard(error: error, actionTitle: "Try again", action: {
-                    Task { await shop.load() }
-                })
-            } else if !shop.hasLoaded {
-                VStack(spacing: Theme.gap) {
-                    SkeletonBlock(height: 220, radius: Theme.cardRadius)
-                    SkeletonBlock(height: 120, radius: Theme.cardRadius)
-                }
-            } else {
-                balance
-                ForEach(Array(sectionOrder.enumerated()), id: \.element) { index, section in
-                    sectionView(section)
-                        .riseIn(appeared)
-                        .animation(Motion.choose(Motion.easeLong, calm: calm).delay(Double(index) * Motion.sectionStagger), value: appeared)
-                }
-                footer
+    private func sheet(_ proxy: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: 32) {
+            if !isSheet {
+                AislePicker(selection: Bindable(router).shopAisle)
+            }
+            switch aisle {
+            case .classes: classesAisle(proxy)
+            case .merch: merchAisle
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 28)
+        .padding(.top, 24)
         .padding(.bottom, 40)
         .readableWidth()
         .frame(maxWidth: .infinity)
@@ -186,60 +150,108 @@ struct ShopView: View {
         .padding(.top, -Theme.sheetRadius)
     }
 
-    private enum Section: Hashable { case intro, finder, memberships, obsessed, packs, share, gift }
+    // MARK: Classes aisle
 
-    /// New faces see the intro first. Members with a plan see top-ups first.
+    @ViewBuilder
+    private func classesAisle(_ proxy: ScrollViewProxy) -> some View {
+        if let error = shop.error, shop.products.isEmpty {
+            ErrorCard(error: error, actionTitle: "Try again", action: {
+                Task { await shop.load(force: true) }
+            })
+        } else if !shop.hasLoaded {
+            VStack(spacing: Theme.gap) {
+                SkeletonBlock(height: 200, radius: Theme.cardRadius)
+                SkeletonBlock(height: 220, radius: Theme.cardRadius)
+                SkeletonBlock(height: 120, radius: Theme.cardRadius)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 40) {
+                ForEach(Array(sectionOrder.enumerated()), id: \.element) { index, section in
+                    sectionView(section, proxy: proxy)
+                        .id(section)
+                        .riseIn(appeared)
+                        .animation(Motion.choose(Motion.easeLong, calm: calm).delay(Double(min(index, 4)) * Motion.sectionStagger), value: appeared)
+                }
+                footer
+            }
+        }
+    }
+
+    private enum Section: Hashable {
+        case balance, intro, pick, nudge, finder, memberships, obsessed, packs, share, merch, gift
+    }
+
+    /// Built around what the database says about this member:
+    /// - new faces: the intro first;
+    /// - paying as they go: their balance with quick top-ups, then a membership that would save
+    ///   them money (or a gentle membership nudge);
+    /// - on a plan: their balance and top-ups, then an upgrade when they keep running out.
     private var sectionOrder: [Section] {
-        let hasPlan = !(studio.credits?.membershipName ?? "").isEmpty
-        var order: [Section] = hasPlan
-            ? [.packs, .memberships, .obsessed, .finder, .share, .gift]
-            : [.intro, .finder, .memberships, .obsessed, .packs, .share, .gift]
-        if shop.intro == nil { order.removeAll { $0 == .intro } }
+        let insights = shop.insights
+        let rec = insights?.kind
+        let unlimited = insights?.unlimited == true
+        let showsBalance = insights != nil && (shop.hasPlan || (insights?.credits ?? 0) > 0 || unlimited)
+        var order: [Section] = []
+        if rec == .intro, shop.intro != nil {
+            order += [.intro]
+            if showsBalance { order += [.balance] }
+        } else {
+            if showsBalance { order += [.balance] }
+            if rec == .saveWithMembership || rec == .upgrade, shop.recommended != nil {
+                order += [.pick]
+            } else if !shop.hasPlan, !unlimited, shop.membershipsFrom != nil {
+                order += [.nudge]
+            }
+            if shop.intro != nil { order += [.intro] }
+        }
+        if shop.hasPlan {
+            order += [.memberships, .obsessed, .packs, .finder, .share, .merch, .gift]
+        } else {
+            order += [.finder, .memberships, .obsessed, .packs, .share, .merch, .gift]
+        }
         if shop.memberships(committed: committed).isEmpty { order.removeAll { $0 == .memberships } }
         if shop.obsessed == nil { order.removeAll { $0 == .obsessed } }
         if shop.packs.isEmpty { order.removeAll { $0 == .packs } }
         if shop.shareables.isEmpty { order.removeAll { $0 == .share } }
+        if shop.merch.isEmpty { order.removeAll { $0 == .merch } }
         if shop.giftCard == nil { order.removeAll { $0 == .gift } }
         return order
     }
 
     @ViewBuilder
-    private func sectionView(_ section: Section) -> some View {
+    private func sectionView(_ section: Section, proxy: ScrollViewProxy) -> some View {
         switch section {
+        case .balance:
+            if let insights = shop.insights {
+                BalanceCard(
+                    insights: insights,
+                    planName: studio.credits?.membershipName,
+                    renews: studio.credits?.renewsDate,
+                    topUps: shop.packs,
+                    suggested: shop.suggestedTopUp,
+                    onPick: { selected = $0 }
+                )
+            }
         case .intro: if let intro = shop.intro { introCard(intro) }
+        case .pick:
+            if let insights = shop.insights, let product = shop.recommended {
+                SavingsCard(insights: insights, product: product, current: shop.currentPlan) { selected = product }
+            }
+        case .nudge:
+            if let from = shop.membershipsFrom {
+                MembershipNudge(from: from, packRateCents: shop.insights?.packRateCents) {
+                    withAnimation(Motion.choose(Motion.easeLong, calm: calm)) {
+                        proxy.scrollTo(Section.memberships, anchor: .top)
+                    }
+                }
+            }
         case .finder: finderCard
         case .memberships: membershipsSection
         case .obsessed: if let obsessed = shop.obsessed { ObsessedSpotlight(product: obsessed) { selected = obsessed } }
         case .packs: packsSection
         case .share: shareSection
+        case .merch: merchRow
         case .gift: if let gift = shop.giftCard { giftCard(gift) }
-        }
-    }
-
-    // MARK: Balance
-
-    @ViewBuilder
-    private var balance: some View {
-        if let credits = studio.credits, credits.isUnlimited || credits.creditCount > 0 || !(credits.membershipName ?? "").isEmpty {
-            HStack(spacing: 10) {
-                Image(systemName: credits.isUnlimited ? "infinity" : "circle.hexagongrid")
-                    .font(.system(size: 14, weight: .light))
-                Text(credits.isUnlimited ? "You have unlimited classes" : "You have \(credits.chipLabel)")
-                    .font(Typo.font(15, .regular, relativeTo: .subheadline))
-                    .monospacedDigit()
-                Spacer(minLength: 8)
-                if let name = credits.membershipName, !name.isEmpty {
-                    Text(name)
-                        .font(Typo.font(13, .medium, relativeTo: .footnote))
-                        .foregroundStyle(Theme.caramel)
-                        .lineLimit(1)
-                }
-            }
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 48)
-            .background(Theme.blush, in: Capsule())
-            .accessibilityElement(children: .combine)
         }
     }
 
@@ -252,6 +264,16 @@ struct ShopView: View {
                     .frame(height: 170)
                     .overlay { StudioPhoto(name: "class_intro_wide", fallbacks: ["class_intro", "hero_1"]) }
                     .clipped()
+                    .overlay(alignment: .topLeading) {
+                        Text(shop.isReturning ? "WELCOME BACK OFFER" : "BEST WAY TO START")
+                            .font(Typo.font(11, .medium, relativeTo: .caption2))
+                            .tracking(1.3)
+                            .foregroundStyle(Theme.fixedInk)
+                            .padding(.horizontal, 12)
+                            .frame(height: 28)
+                            .background(Theme.cream, in: Capsule())
+                            .padding(14)
+                    }
                 VStack(alignment: .leading, spacing: 12) {
                     EyebrowText(shop.isReturning ? "Welcome back" : "New here? Start here", color: Theme.caramel)
                     Text(product.name)
@@ -336,12 +358,20 @@ struct ShopView: View {
             }
             VStack(spacing: Theme.gap) {
                 ForEach(shop.memberships(committed: committed)) { product in
-                    Button { selected = product } label: { MembershipRow(product: product) }
-                        .buttonStyle(PressableCardStyle())
-                        .transition(.opacity)
+                    Button { selected = product } label: {
+                        MembershipRow(product: product, badge: product.id == shop.recommended?.id ? "Picked for you" : nil)
+                    }
+                    .buttonStyle(PressableCardStyle())
+                    .transition(.opacity)
                 }
             }
             .animation(Motion.choose(Motion.ease, calm: calm), value: committed)
+        }
+        .onAppear {
+            // Show the commitment version the database picked for them.
+            if let rec = shop.recommended, rec.kindValue == .membership, !rec.isObsessed, shop.offersCommitmentChoice {
+                committed = rec.hasCommitment
+            }
         }
     }
 
@@ -351,17 +381,23 @@ struct ShopView: View {
         VStack(alignment: .leading, spacing: 16) {
             ShopSectionHeader(
                 eyebrow: "Flexibility",
-                title: !(studio.credits?.membershipName ?? "").isEmpty ? "Top up" : "Class packs",
+                title: shop.hasPlan ? "Top up" : "Class packs",
                 subtitle: "No commitment. Come when it suits you."
             )
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: Theme.gap), GridItem(.flexible(), spacing: Theme.gap)],
-                      spacing: Theme.gap) {
+            LazyVGrid(columns: twoColumns, spacing: Theme.gap) {
                 ForEach(shop.packs) { product in
-                    Button { selected = product } label: { PackTile(product: product) }
-                        .buttonStyle(PressableCardStyle())
+                    Button { selected = product } label: {
+                        PackTile(product: product,
+                                 badge: product.id == shop.suggestedTopUp?.id && shop.insights?.low == true ? "Suggested" : nil)
+                    }
+                    .buttonStyle(PressableCardStyle())
                 }
             }
         }
+    }
+
+    private var twoColumns: [GridItem] {
+        [GridItem(.flexible(), spacing: Theme.gap), GridItem(.flexible(), spacing: Theme.gap)]
     }
 
     // MARK: Share
@@ -378,6 +414,34 @@ struct ShopView: View {
                 }
             }
             .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        }
+    }
+
+    // MARK: Merch row (cross-sell inside the classes aisle)
+
+    private var merchRow: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .lastTextBaseline) {
+                ShopSectionHeader(eyebrow: "From the studio shelf", title: "Merch", subtitle: nil)
+                Spacer()
+                if !isSheet {
+                    Button {
+                        withAnimation(Motion.choose(Motion.ease, calm: calm)) { router.shopAisle = .merch }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text("SHOP ALL").font(Typo.label).tracking(1.4)
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .medium))
+                        }
+                        .foregroundStyle(Theme.secondaryText)
+                        .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            HomeCarouselRow(items: shop.merch, count: 5, span: 2) { item in
+                Button { selectedMerch = item } label: { MerchTile(item: item) }
+                    .buttonStyle(PressableCardStyle())
+            }
         }
     }
 
@@ -400,6 +464,73 @@ struct ShopView: View {
                         Text(product.priceText)
                             .font(Typo.secondary)
                             .monospacedDigit()
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .light))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .cardStyle(padding: 16)
+            }
+            .buttonStyle(PressableCardStyle())
+        }
+    }
+
+    // MARK: Merch aisle
+
+    @ViewBuilder
+    private var merchAisle: some View {
+        if !shop.hasLoadedMerch {
+            LazyVGrid(columns: twoColumns, spacing: 20) {
+                ForEach(0..<4, id: \.self) { _ in SkeletonBlock(height: 260, radius: Theme.cardRadius) }
+            }
+        } else if shop.merch.isEmpty {
+            EmptyStateCard(systemImage: "bag", title: "New pieces are on the way",
+                           message: "Check back soon, or ask at the front desk.")
+        } else {
+            VStack(alignment: .leading, spacing: 28) {
+                ShopSectionHeader(eyebrow: "Pick up at the studio", title: "Made to move",
+                                  subtitle: "Pieces for the studio and the street. Collect at the front desk.")
+                if let featured = shop.merch.first {
+                    Button { selectedMerch = featured } label: {
+                        MerchFeature(item: featured, pairWith: shop.merch(slug: featured.pairWithSlug))
+                    }
+                    .buttonStyle(PressableCardStyle())
+                }
+                LazyVGrid(columns: twoColumns, alignment: .leading, spacing: 24) {
+                    ForEach(shop.merch.dropFirst()) { item in
+                        Button { selectedMerch = item } label: { MerchTile(item: item) }
+                            .buttonStyle(PressableCardStyle())
+                    }
+                }
+                backToClasses
+                footer
+            }
+            .riseIn(appeared)
+        }
+    }
+
+    /// Merch shoppers who are low on classes get pointed back to the classes aisle.
+    @ViewBuilder
+    private var backToClasses: some View {
+        if let insights = shop.insights, insights.low, !insights.unlimited {
+            Button {
+                withAnimation(Motion.choose(Motion.ease, calm: calm)) { router.shopAisle = .classes }
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "circle.hexagongrid")
+                        .font(.system(size: 17, weight: .light))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 44, height: 44)
+                        .background(Theme.blush, in: Circle())
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(insights.credits == 1 ? "1 class left" : "\(insights.credits) classes left")
+                            .font(Typo.font(17, .medium, relativeTo: .headline))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.ink)
+                        Text("Top up before your next class.")
+                            .font(Typo.secondary)
                             .foregroundStyle(Theme.secondaryText)
                     }
                     Spacer(minLength: 8)

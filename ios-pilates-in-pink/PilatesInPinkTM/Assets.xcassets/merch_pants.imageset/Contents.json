@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "merch_pants.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

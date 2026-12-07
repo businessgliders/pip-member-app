@@ -91,6 +91,7 @@ struct CommitmentToggle: View {
 /// A value membership: name, classes a month, per-class price, price pill.
 struct MembershipRow: View {
     let product: ShopProduct
+    var badge: String? = nil
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -100,6 +101,9 @@ struct MembershipRow: View {
                         .font(Typo.font(21, .light, relativeTo: .title3))
                         .foregroundStyle(Theme.ink)
                     if product.isMine { Chip(text: "Your plan", style: .caramel) }
+                }
+                if let badge, !product.isMine {
+                    EyebrowText(badge, color: Theme.caramel, size: 11)
                 }
                 Text([product.creditsText, product.perClassText].compactMap { $0 }.joined(separator: " · "))
                     .font(Typo.font(14, .regular, relativeTo: .subheadline))
@@ -113,6 +117,12 @@ struct MembershipRow: View {
         .padding(.vertical, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .overlay {
+            if badge != nil, !product.isMine {
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                    .strokeBorder(Theme.caramel, lineWidth: 1.5)
+            }
+        }
         .accessibilityElement(children: .combine)
     }
 }
@@ -120,9 +130,11 @@ struct MembershipRow: View {
 /// A class pack tile: the class count large, then the name and price.
 struct PackTile: View {
     let product: ShopProduct
+    var badge: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let badge { EyebrowText(badge, color: Theme.caramel, size: 11) }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("\(product.credits ?? 0)")
                     .font(Typo.font(44, .light, relativeTo: .largeTitle))
@@ -148,6 +160,12 @@ struct PackTile: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .overlay {
+            if badge != nil {
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                    .strokeBorder(Theme.caramel, lineWidth: 1.5)
+            }
+        }
         .accessibilityElement(children: .combine)
     }
 }

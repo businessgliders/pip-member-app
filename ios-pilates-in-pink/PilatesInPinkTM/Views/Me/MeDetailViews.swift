@@ -70,6 +70,7 @@ struct ReservationsView: View {
 
 struct CreditsView: View {
     @Environment(StudioStore.self) private var store
+    @Environment(Router.self) private var router
 
     var body: some View {
         ScrollView {
@@ -123,7 +124,7 @@ struct CreditsView: View {
                     SkeletonBlock(height: 160, radius: Theme.cardRadius)
                 }
 
-                NavigationLink(value: AppRoute.shop) {
+                Button { router.openShop() } label: {
                     Text("Get more classes")
                 }
                 .buttonStyle(PillButtonStyle())

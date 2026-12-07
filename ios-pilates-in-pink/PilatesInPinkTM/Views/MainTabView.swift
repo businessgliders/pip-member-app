@@ -5,6 +5,7 @@ struct MainTabView: View {
     @State private var router = Router()
     @State private var store = StudioStore()
     @State private var bannerStore = BannerStore()
+    @State private var shop = ShopStore()
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.scenePhase) private var scenePhase
     @State private var wasInBackground = false
@@ -31,6 +32,13 @@ struct MainTabView: View {
                 .tint(Theme.ink)
             } label: { tabLabel(.card) }
 
+            Tab(value: AppTab.shop) {
+                NavigationStack(path: $router.shopPath) {
+                    ShopView().appDestinations()
+                }
+                .tint(Theme.ink)
+            } label: { tabLabel(.shop) }
+
             Tab(value: AppTab.me) {
                 NavigationStack(path: $router.mePath) {
                     MeView().appDestinations()
@@ -46,7 +54,11 @@ struct MainTabView: View {
         .environment(router)
         .environment(store)
         .environment(bannerStore)
+        .environment(shop)
         .task { await bannerStore.refresh() }
+        .task { await shop.load() }
+        // Bookings and cancellations change usage and balance, so the suggestions follow.
+        .onChange(of: store.scheduleVersion) { _, _ in Task { await shop.refreshInsights() } }
         .task {
             await store.refreshAll()
             await store.loadClassTypesIfNeeded()

@@ -4,6 +4,7 @@ struct HomeView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(StudioStore.self) private var store
     @Environment(BannerStore.self) private var bannerStore
+    @Environment(ShopStore.self) private var shop
     @Environment(Router.self) private var router
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(LogoHandoff.self) private var handoff
@@ -18,6 +19,10 @@ struct HomeView: View {
     @State private var feed = HomeFeedStore()
     /// The sheet has covered the photo, so the floating top bar gets a frosted backing.
     @State private var isHeroCovered = false
+    @State private var selectedPlan: ShopProduct?
+    @State private var selectedMerch: MerchProduct?
+    /// Explore Classes starts folded to one line of class names.
+    @AppStorage("home.exploreExpanded") private var isExploreExpanded = false
 
     /// The studio's banners; the bundled welcome slide only before they've ever loaded.
     private var slides: [HeroSlide] {
@@ -73,10 +78,15 @@ struct HomeView: View {
         .logoRefreshable(topPadding: topBarTop + 54) {
             async let banners: Void = bannerStore.refresh()
             async let rows: Void = feed.refresh()
+            async let shopRows: Void = shop.load(force: true)
             await store.refreshAll()
-            _ = await (banners, rows)
+            _ = await (banners, rows, shopRows)
         }
         .safariSheet($safariLink)
+        .sheet(item: $selectedPlan) { PlanSheet(product: $0) }
+        .sheet(item: $selectedMerch) { item in
+            MerchSheet(item: item, pairWith: shop.merch(slug: item.pairWithSlug)) { selectedMerch = $0 }
+        }
         .task(id: handoff.isSplashActive) { await revealSections() }
         .task { await feed.refresh() }
         // A booking, cancel or waitlist change elsewhere updates the "Coming up" cards.
@@ -85,7 +95,7 @@ struct HomeView: View {
 
     private func revealSections() async {
         guard !handoff.isSplashActive, revealStep == 0 else { return }
-        for step in 1...5 {
+        for step in 1...7 {
             withAnimation(Motion.choose(Motion.easeLong, calm: calm)) { revealStep = step }
             try? await Task.sleep(for: .seconds(Motion.sectionStagger))
         }
@@ -95,7 +105,7 @@ struct HomeView: View {
         switch action {
         case .classes(let family): router.openClasses(family: family)
         case .me: router.openMe()
-        case .credits: router.openMe(.credits)
+        case .credits: router.openShop()
         case .url(let url): safariLink = SafariLink(url: url)
         case .none: break
         }
@@ -195,8 +205,11 @@ struct HomeView: View {
                     .riseIn(revealStep >= 2)
                 }
             } else {
-                nextUp
-                    .riseIn(revealStep >= 2)
+                VStack(spacing: Theme.gap) {
+                    nextUp
+                    HomeShopNudge(shop: shop) { openShopNudge() }
+                }
+                .riseIn(revealStep >= 2)
             }
             if !feed.cards.isEmpty {
                 studioNews
@@ -204,8 +217,14 @@ struct HomeView: View {
             }
             comingUp
                 .riseIn(revealStep >= 4)
-            exploreClasses
+            shopRow
                 .riseIn(revealStep >= 5)
+            if !shop.merch.isEmpty {
+                merchRow
+                    .riseIn(revealStep >= 6)
+            }
+            exploreClasses
+                .riseIn(revealStep >= 7)
         }
         .padding(.horizontal, 20)
         .padding(.top, 26)
@@ -243,7 +262,7 @@ struct HomeView: View {
 
     /// "12 credits" / "Unlimited": always in view; opens the Studio Shop.
     private var creditsPill: some View {
-        Button { router.homePath.append(.shop) } label: {
+        Button { router.openShop() } label: {
             HStack(spacing: 6) {
                 Image(systemName: store.credits?.isUnlimited == true ? "infinity" : "circle.hexagongrid")
                     .font(.system(size: 12, weight: .regular))
@@ -262,6 +281,15 @@ struct HomeView: View {
                 .tracking(1.2)
                 .monospacedDigit()
                 .lineLimit(1)
+                if store.credits?.isUnlimited != true {
+                    // Says "you can add more here".
+                    Image(systemName: "plus")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Theme.primaryLabel)
+                        .frame(width: 18, height: 18)
+                        .background(Theme.primaryFill, in: Circle())
+                        .padding(.trailing, -6)
+                }
             }
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 14)
@@ -270,7 +298,7 @@ struct HomeView: View {
         }
         .buttonStyle(PressableCardStyle())
         .accessibilityLabel(store.credits.map { "Credits: \($0.chipLabel)" } ?? "Credits")
-        .accessibilityHint("Opens your credits")
+        .accessibilityHint("Opens the Studio Shop")
     }
 
     /// The next booking as a ticket; the reservations card while loading, on error or when empty.
@@ -457,11 +485,100 @@ struct HomeView: View {
         }
     }
 
+    /// Folded by default to one line of class names; unfolds to the photo tiles.
     private var exploreClasses: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HomeRowHeader(title: "Explore Classes")
-            HomeCarouselRow(items: ClassFamily.allCases, count: isRegular ? 13 : 7, span: 2) { family in
-                Button { router.openClasses(family: family) } label: { ClassFamilyTile(family: family) }
+            Button {
+                withAnimation(Motion.choose(Motion.ease, calm: calm)) { isExploreExpanded.toggle() }
+            } label: {
+                HStack(alignment: .firstTextBaseline) {
+                    SectionHeader(text: "Explore Classes")
+                    Spacer()
+                    HStack(spacing: 4) {
+                        Text(isExploreExpanded ? "LESS" : "SHOW ALL")
+                            .font(Typo.label)
+                            .tracking(1.4)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .medium))
+                            .rotationEffect(.degrees(isExploreExpanded ? 180 : 0))
+                    }
+                    .foregroundStyle(Theme.secondaryText)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(isExploreExpanded ? "Shows fewer" : "Shows class photos")
+
+            if isExploreExpanded {
+                HomeCarouselRow(items: ClassFamily.allCases, count: isRegular ? 15 : 9, span: 2) { family in
+                    Button { router.openClasses(family: family) } label: { ClassFamilyTile(family: family) }
+                        .buttonStyle(PressableCardStyle())
+                }
+                .transition(.opacity)
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(ClassFamily.allCases) { family in
+                            Button { router.openClasses(family: family) } label: {
+                                Text(family.displayName)
+                                    .font(Typo.font(14, .medium, relativeTo: .subheadline))
+                                    .foregroundStyle(Theme.ink)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 38)
+                                    .background(Theme.card, in: Capsule())
+                                    .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+                            }
+                            .buttonStyle(PressableCardStyle())
+                            .accessibilityLabel("\(family.displayName) classes")
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .contentMargins(.horizontal, 20, for: .scrollContent)
+                .padding(.horizontal, -20)
+                .transition(.opacity)
+            }
+        }
+    }
+
+    // MARK: Shop and merch rows
+
+    private func openShopNudge() {
+        // Same order as the nudge's wording: intro, then savings, then a top-up.
+        let insights = shop.insights
+        if let plan = shop.recommended,
+           insights?.kind == .intro || ((insights?.kind == .saveWithMembership || insights?.kind == .upgrade) && (insights?.savings ?? 0) > 0) {
+            selectedPlan = plan
+        } else {
+            router.openShop()
+        }
+    }
+
+    private var shopRow: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HomeRowHeader(title: "The Studio Shop", actionTitle: "Shop") { router.openShop() }
+            let promos = ShopPromo.items(for: shop)
+            if !shop.hasLoaded {
+                HomeCarouselRow(items: [0, 1, 2].map(SkeletonID.init), count: isRegular ? 7 : 4, span: 2) { _ in
+                    SkeletonBlock(height: 176, radius: Theme.cardRadius)
+                }
+            } else {
+                HomeCarouselRow(items: promos, count: isRegular ? 7 : 4, span: 3) { promo in
+                    Button {
+                        if let product = promo.product { selectedPlan = product } else { router.openShop() }
+                    } label: { ShopPromoCard(promo: promo) }
+                        .buttonStyle(PressableCardStyle())
+                }
+            }
+        }
+    }
+
+    private var merchRow: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HomeRowHeader(title: "Studio Merch", actionTitle: "Shop all") { router.openShop(.merch) }
+            HomeCarouselRow(items: shop.merch, count: isRegular ? 11 : 7, span: 2) { item in
+                Button { selectedMerch = item } label: { MerchTile(item: item) }
                     .buttonStyle(PressableCardStyle())
             }
         }
