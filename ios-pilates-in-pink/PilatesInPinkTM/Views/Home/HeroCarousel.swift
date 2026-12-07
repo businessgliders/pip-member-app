@@ -279,20 +279,14 @@ struct HeroCarousel: View {
         VStack(alignment: .leading, spacing: 10) {
             if !slide.headline.isEmpty {
                 Text(slide.headline)
-                    .font(Typo.font(38, .light, relativeTo: .largeTitle))
+                    .font(Typo.font(34, .light, relativeTo: .largeTitle))
                     .tracking(-0.6)
                     .foregroundStyle(.white)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                     .riseIn(textIndex == position)
             }
-            if !slide.subtitle.isEmpty {
-                Text(slide.subtitle)
-                    .font(Typo.font(16, .regular, relativeTo: .body))
-                    .foregroundStyle(.white.opacity(0.88))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .riseIn(textIndex == position)
-            }
+            // Headline and button only: the photo does the talking.
             if let button = slide.button {
                 Button { onAction(slide.action) } label: {
                     HStack(spacing: 8) {

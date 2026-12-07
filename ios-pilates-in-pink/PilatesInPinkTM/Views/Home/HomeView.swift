@@ -198,14 +198,14 @@ struct HomeView: View {
                 nextUp
                     .riseIn(revealStep >= 2)
             }
-            comingUp
-                .riseIn(revealStep >= 3)
-            exploreClasses
-                .riseIn(revealStep >= 4)
             if !feed.cards.isEmpty {
                 studioNews
-                    .riseIn(revealStep >= 5)
+                    .riseIn(revealStep >= 3)
             }
+            comingUp
+                .riseIn(revealStep >= 4)
+            exploreClasses
+                .riseIn(revealStep >= 5)
         }
         .padding(.horizontal, 20)
         .padding(.top, 26)
@@ -219,20 +219,14 @@ struct HomeView: View {
 
     // MARK: Greeting and next class
 
-    /// "MONDAY, DECEMBER 7" / "Good evening, Gurpreen", with the credits pill on the right.
+    /// "Good evening, Gurpreen", with the credits pill on the right.
     private var greeting: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(StudioTime.format(Date(), "EEEE, MMMM d").uppercased())
-                    .font(Typo.label)
-                    .tracking(1.4)
-                    .foregroundStyle(Theme.secondaryText)
-                Text(greetingText)
-                    .font(Typo.font(30, .light, relativeTo: .largeTitle))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-            }
+            Text(greetingText)
+                .font(Typo.font(28, .light, relativeTo: .largeTitle))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
             Spacer(minLength: 0)
             if !isRegular { creditsPill }
         }
@@ -305,22 +299,12 @@ struct HomeView: View {
 
     /// Nothing booked: the same ticket spot, inviting the next booking.
     private var emptyTicket: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("YOUR NEXT CLASS")
-                .font(Typo.label)
-                .tracking(1.4)
-                .foregroundStyle(Theme.secondaryText)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Book your next class")
-                    .font(Typo.font(26, .light, relativeTo: .title2))
-                    .foregroundStyle(Theme.ink)
-                Text("Your reformer is waiting.")
-                    .font(Typo.secondary)
-                    .foregroundStyle(Theme.secondaryText)
-            }
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Your reformer is waiting.")
+                .font(Typo.font(24, .light, relativeTo: .title2))
+                .foregroundStyle(Theme.ink)
             Button("Book a Class") { router.openClasses() }
                 .buttonStyle(PillButtonStyle())
-                .padding(.top, 4)
         }
         .cardStyle(padding: 20)
     }
@@ -485,7 +469,7 @@ struct HomeView: View {
 
     private var studioNews: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HomeRowHeader(title: "Studio News")
+            HomeRowHeader(title: "At the Studio")
             // One card fills the row; more peek in from the right.
             HomeCarouselRow(items: feed.cards, count: feed.cards.count == 1 ? 1 : (isRegular ? 2 : 10),
                             span: feed.cards.count == 1 || isRegular ? 1 : 9) { card in

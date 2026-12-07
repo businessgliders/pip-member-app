@@ -87,12 +87,6 @@ struct UpcomingClassCard: View {
                     .foregroundStyle(Theme.ink)
                     .lineLimit(2, reservesSpace: true)
                     .multilineTextAlignment(.leading)
-                if let instructor = session.instructorName, !instructor.isEmpty {
-                    Text(instructor)
-                        .font(Typo.secondary)
-                        .foregroundStyle(Theme.secondaryText)
-                        .lineLimit(1)
-                }
                 HStack(alignment: .center, spacing: 6) {
                     status
                     Spacer(minLength: 0)
@@ -123,11 +117,12 @@ struct UpcomingClassCard: View {
             Text("Full")
                 .font(Typo.font(13, .regular, relativeTo: .footnote))
                 .foregroundStyle(Theme.secondaryText)
-        } else {
+        } else if session.spotsLeft <= 3 {
+            // Only worth saying when it's nearly full.
             Text(session.spotsLeft == 1 ? "1 left" : "\(session.spotsLeft) left")
                 .font(Typo.font(13, .regular, relativeTo: .footnote))
                 .monospacedDigit()
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(Theme.caramel)
         }
     }
 }
@@ -229,17 +224,12 @@ struct HomeNewsCard: View {
                         .foregroundStyle(.white)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
-                    if let subtitle = card.subtitle, !subtitle.isEmpty {
-                        Text(subtitle)
-                            .font(Typo.secondary)
-                            .foregroundStyle(.white.opacity(0.88))
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                    }
                 }
                 .padding(18)
             }
             .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
             .accessibilityElement(children: .combine)
+            // The subtitle isn't shown, but VoiceOver still reads it.
+            .accessibilityHint(card.subtitle ?? "")
     }
 }
