@@ -272,9 +272,9 @@ struct HomeView: View {
             // Classes first; the shop sits quietly underneath.
             comingUp
                 .riseIn(revealStep >= 4)
-            exploreClasses
-                .riseIn(revealStep >= 5)
             shopRow
+                .riseIn(revealStep >= 5)
+            exploreClasses
                 .riseIn(revealStep >= 6)
         }
         .padding(.horizontal, 20)

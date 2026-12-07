@@ -24,7 +24,7 @@ struct ShopView: View {
     @State private var appeared = false
     @State private var isHeroCovered = false
 
-    private let heroHeight: CGFloat = 300
+    private let heroHeight: CGFloat = 330
 
     private var aisle: ShopAisle { isSheet ? .classes : router.shopAisle }
 
@@ -120,12 +120,35 @@ struct ShopView: View {
                         .foregroundStyle(.white)
                         .contentTransition(.opacity)
                         .accessibilityAddTraits(.isHeader)
+                    if aisle == .classes, shop.hasLoaded, !shop.products.isEmpty {
+                        finderButton
+                            .padding(.top, 6)
+                            .transition(.opacity)
+                    }
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 24 + Theme.sheetRadius)
             }
             .clipped()
-            .accessibilityElement(children: .combine)
+    }
+
+    /// The quiz, one tap from the top of the Shop.
+    private var finderButton: some View {
+        Button { isFinding = true } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 13, weight: .regular))
+                Text("HELP ME CHOOSE")
+                    .font(Typo.font(11, .medium, relativeTo: .caption2))
+                    .tracking(1.3)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 14)
+            .frame(height: 38)
+            .glass(Capsule(), interactive: true)
+        }
+        .buttonStyle(PressableCardStyle())
+        .accessibilityHint("Three quick questions to find your plan")
     }
 
     // MARK: Sheet
@@ -178,7 +201,7 @@ struct ShopView: View {
     }
 
     private enum Section: Hashable {
-        case balance, intro, pick, nudge, finder, memberships, obsessed, packs, share, merch, gift
+        case balance, intro, pick, nudge, memberships, obsessed, packs, share, merch, gift
     }
 
     /// Built around what the database says about this member:
@@ -193,8 +216,9 @@ struct ShopView: View {
         let showsBalance = insights != nil && (shop.hasPlan || (insights?.credits ?? 0) > 0 || unlimited)
         var order: [Section] = []
         if rec == .intro, shop.intro != nil {
-            order += [.intro]
+            // Balance first, always short; the intro right under it, compact.
             if showsBalance { order += [.balance] }
+            order += [.intro]
         } else {
             if showsBalance { order += [.balance] }
             if rec == .saveWithMembership || rec == .upgrade, shop.recommended != nil {
@@ -204,11 +228,8 @@ struct ShopView: View {
             }
             if shop.intro != nil { order += [.intro] }
         }
-        if shop.hasPlan {
-            order += [.memberships, .obsessed, .packs, .finder, .share, .merch, .gift]
-        } else {
-            order += [.finder, .memberships, .obsessed, .packs, .share, .merch, .gift]
-        }
+        // "Help me choose" lives on the hero now, so memberships come straight after.
+        order += [.memberships, .obsessed, .packs, .share, .merch, .gift]
         if shop.memberships(committed: committed).isEmpty { order.removeAll { $0 == .memberships } }
         if shop.obsessed == nil { order.removeAll { $0 == .obsessed } }
         if shop.packs.isEmpty { order.removeAll { $0 == .packs } }
@@ -245,7 +266,6 @@ struct ShopView: View {
                     }
                 }
             }
-        case .finder: finderCard
         case .memberships: membershipsSection
         case .obsessed: if let obsessed = shop.obsessed { ObsessedSpotlight(product: obsessed) { selected = obsessed } }
         case .packs: packsSection
@@ -257,53 +277,48 @@ struct ShopView: View {
 
     // MARK: Intro
 
+    /// Compact: a small photo beside the offer, so the balance above and the memberships
+    /// below stay within reach.
     private func introCard(_ product: ShopProduct) -> some View {
         Button { selected = product } label: {
-            VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 14) {
                 Color.clear
-                    .frame(height: 170)
+                    .frame(width: 92)
+                    .frame(maxHeight: .infinity)
                     .overlay { StudioPhoto(name: "class_intro_wide", fallbacks: ["class_intro", "hero_1"]) }
-                    .clipped()
-                    .overlay(alignment: .topLeading) {
-                        Text(shop.isReturning ? "WELCOME BACK OFFER" : "BEST WAY TO START")
-                            .font(Typo.font(11, .medium, relativeTo: .caption2))
-                            .tracking(1.3)
-                            .foregroundStyle(Theme.fixedInk)
-                            .padding(.horizontal, 12)
-                            .frame(height: 28)
-                            .background(Theme.cream, in: Capsule())
-                            .padding(14)
-                    }
-                VStack(alignment: .leading, spacing: 12) {
-                    EyebrowText(shop.isReturning ? "Welcome back" : "New here? Start here", color: Theme.caramel)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                VStack(alignment: .leading, spacing: 5) {
+                    EyebrowText(shop.isReturning ? "Welcome back offer" : "Best way to start", color: Theme.caramel)
                     Text(product.name)
-                        .font(Typo.serif(30))
+                        .font(Typo.serif(22, relativeTo: .title3))
                         .foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.leading)
-                    Text(introLine(product))
-                        .font(Typo.secondary)
-                        .foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
-                    HStack(alignment: .firstTextBaseline) {
-                        PricePill(product: product, large: true)
+                    Text(introLine(product))
+                        .font(Typo.font(13, .regular, relativeTo: .footnote))
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        PricePill(product: product)
                         if let perClass = product.perClassText {
-                            Text("Just \(perClass)")
-                                .font(Typo.font(14, .regular, relativeTo: .subheadline))
+                            Text(perClass)
+                                .font(Typo.font(13, .regular, relativeTo: .footnote))
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.secondaryText)
                         }
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .light))
-                            .foregroundStyle(Theme.secondaryText)
                     }
-                    .padding(.top, 4)
+                    .padding(.top, 2)
                 }
-                .padding(20)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .light))
+                    .foregroundStyle(Theme.secondaryText)
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         }
         .buttonStyle(PressableCardStyle())
         .accessibilityElement(children: .combine)
@@ -315,39 +330,9 @@ struct ShopView: View {
         var line = p.creditsText
         if let validity = p.validityLabel { line += " in \(p.startsOnFirstVisit ? "your first " : "")\(validity)" }
         line += "."
-        if p.startsOnFirstVisit { line += " The clock starts on your first visit, not today." }
+        if p.startsOnFirstVisit { line += " Starts on your first visit." }
         return line
     }
-
-    // MARK: Help me choose
-
-    private var finderCard: some View {
-        Button { isFinding = true } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 18, weight: .light))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.blush, in: Circle())
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Help me choose")
-                        .font(Typo.font(17, .medium, relativeTo: .headline))
-                        .foregroundStyle(Theme.ink)
-                    Text("Three quick questions, one perfect plan.")
-                        .font(Typo.secondary)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .light))
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            .cardStyle(padding: 16)
-        }
-        .buttonStyle(PressableCardStyle())
-    }
-
-    // MARK: Memberships
 
     private var membershipsSection: some View {
         VStack(alignment: .leading, spacing: 16) {

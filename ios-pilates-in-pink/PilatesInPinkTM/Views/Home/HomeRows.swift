@@ -101,7 +101,7 @@ struct UpcomingClassCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear
                 .frame(height: 96)
-                .overlay { StudioPhoto(name: session.photoName) }
+                .overlay { StudioPhoto(name: session.photoName).mutedPhoto() }
                 .clipped()
 
             VStack(alignment: .leading, spacing: 6) {
@@ -213,7 +213,7 @@ struct ClassFamilyTile: View {
         VStack(alignment: .leading, spacing: 8) {
             Color.clear
                 .aspectRatio(3 / 4, contentMode: .fit)
-                .overlay { StudioPhoto(name: family.imageName) }
+                .overlay { StudioPhoto(name: family.imageName).mutedPhoto() }
                 .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
             Text(family.displayName)
                 .font(Typo.font(14, .medium, relativeTo: .subheadline))

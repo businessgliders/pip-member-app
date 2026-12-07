@@ -57,32 +57,29 @@ struct BalanceCard: View {
     private var showsSuggestion: Bool { suggested != nil && (insights.low || isOut) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 8) {
-                EyebrowText("Your balance", color: Theme.caramel)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if insights.unlimited {
+                    Text("Unlimited")
+                        .font(Typo.serif(30, relativeTo: .title))
+                } else {
+                    Text("\(insights.credits)")
+                        .font(Typo.font(38, .light, relativeTo: .largeTitle))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                    Text(insights.credits == 1 ? "class left" : "classes left")
+                        .font(Typo.font(15, .regular, relativeTo: .subheadline))
+                        .foregroundStyle(Theme.secondaryText)
+                }
                 Spacer(minLength: 8)
                 if let planName, !planName.isEmpty {
                     Chip(text: planName, style: .caramel)
                         .lineLimit(1)
                 }
             }
-
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if insights.unlimited {
-                    Text("Unlimited")
-                        .font(Typo.serif(40, relativeTo: .largeTitle))
-                } else {
-                    Text("\(insights.credits)")
-                        .font(Typo.font(56, .light, relativeTo: .largeTitle))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                    Text(insights.credits == 1 ? "class left" : "classes left")
-                        .font(Typo.font(17, .regular, relativeTo: .headline))
-                        .foregroundStyle(Theme.secondaryText)
-                }
-            }
             .foregroundStyle(Theme.ink)
             .accessibilityElement(children: .combine)
+            .accessibilityLabel(insights.unlimited ? "Your balance: unlimited" : "Your balance: \(insights.credits) \(insights.credits == 1 ? "class" : "classes") left")
 
             Text(paceLine)
                 .font(Typo.secondary)
@@ -90,8 +87,7 @@ struct BalanceCard: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             if !insights.unlimited, !topUps.isEmpty {
-                Hairline()
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("QUICK TOP-UP")
                         .font(Typo.label)
                         .tracking(1.4)
@@ -114,7 +110,7 @@ struct BalanceCard: View {
                 }
             }
         }
-        .padding(20)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(insights.low && !insights.unlimited ? Theme.blush : Theme.card,
                     in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
@@ -154,7 +150,7 @@ struct TopUpChip: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("+\(product.credits ?? 0)")
-                    .font(Typo.font(26, .light, relativeTo: .title2))
+                    .font(Typo.font(20, .light, relativeTo: .title3))
                     .monospacedDigit()
                 Text(product.credits == 1 ? "class" : "classes")
                     .font(Typo.font(13, .regular, relativeTo: .footnote))
@@ -166,9 +162,9 @@ struct TopUpChip: View {
                 .monospacedDigit()
                 .foregroundStyle(Theme.ink)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(minWidth: 104, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(minWidth: 92, alignment: .leading)
         .background(Theme.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
