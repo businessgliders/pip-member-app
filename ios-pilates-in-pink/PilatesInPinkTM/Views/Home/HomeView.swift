@@ -24,6 +24,12 @@ struct HomeView: View {
     @AppStorage(OfferInbox.seenKey) private var seenOfferId = ""
     /// Explore Classes starts folded to one line of class names.
     @AppStorage("home.exploreExpanded") private var isExploreExpanded = false
+    /// The Studio Shop starts folded to its heading too.
+    @AppStorage("home.shopExpanded") private var isShopExpanded = false
+    /// How many visits each offer has shown on Home, as "offerId|count".
+    @AppStorage("home.offerViews") private var offerViews = ""
+    /// Counted once per app launch.
+    @State private var countedOfferId: String?
 
     /// The studio's banners; the bundled welcome slide only before they've ever loaded.
     private var slides: [HeroSlide] {
@@ -86,6 +92,7 @@ struct HomeView: View {
         .safariSheet($safariLink)
         .sheet(item: $selectedPlan) { PlanSheet(product: $0) }
         .task(id: handoff.isSplashActive) { await revealSections() }
+        .onChange(of: offer?.id, initial: true) { _, _ in countOfferVisit() }
         .task { await feed.refresh() }
         // A booking, cancel or waitlist change elsewhere updates the "Coming up" cards.
         .onChange(of: store.scheduleVersion) { _, _ in Task { await feed.refreshUpcoming() } }
@@ -186,6 +193,35 @@ struct HomeView: View {
 
     private var offer: ShopOffer? { ShopOffer.current(shop) }
 
+    /// Home shows an offer on its first few visits only; after that it lives in the inbox.
+    private static let offerVisits = 3
+
+    private var offerViewCount: Int {
+        let parts = offerViews.split(separator: "|")
+        guard parts.count == 2, let offer, parts[0] == offer.id else { return 0 }
+        return Int(parts[1]) ?? 0
+    }
+
+    private var homeOffer: ShopOffer? {
+        guard let offer else { return nil }
+        // Counted on this visit already, so "<=" keeps it up for the whole visit.
+        return offerViewCount <= Self.offerVisits ? offer : nil
+    }
+
+    private func countOfferVisit() {
+        guard let offer, countedOfferId != offer.id else { return }
+        countedOfferId = offer.id
+        offerViews = "\(offer.id)|\(offerViewCount + 1)"
+    }
+
+    /// Shop cards are for people buying classes as they go, or running low. Plan members
+    /// just get the merch line.
+    private var showsShopCards: Bool {
+        guard let insights = shop.insights else { return false }
+        if insights.unlimited { return false }
+        return !shop.hasPlan || insights.low
+    }
+
     private var hasNewOffer: Bool {
         guard let offer else { return false }
         return offer.id != seenOfferId
@@ -223,7 +259,7 @@ struct HomeView: View {
             } else {
                 VStack(spacing: Theme.gap) {
                     nextUp
-                    if let offer {
+                    if let offer = homeOffer {
                         HomeShopNudge(offer: offer) { open(offer) }
                     }
                 }
@@ -503,26 +539,7 @@ struct HomeView: View {
     /// Folded by default to one line of class names; unfolds to the photo tiles.
     private var exploreClasses: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Button {
-                withAnimation(Motion.choose(Motion.ease, calm: calm)) { isExploreExpanded.toggle() }
-            } label: {
-                HStack(alignment: .firstTextBaseline) {
-                    SectionHeader(text: "Explore Classes")
-                    Spacer()
-                    HStack(spacing: 4) {
-                        Text(isExploreExpanded ? "LESS" : "SHOW ALL")
-                            .font(Typo.label)
-                            .tracking(1.4)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .medium))
-                            .rotationEffect(.degrees(isExploreExpanded ? 180 : 0))
-                    }
-                    .foregroundStyle(Theme.secondaryText)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(isExploreExpanded ? "Shows fewer" : "Shows class photos")
+            FoldHeader(title: "Explore Classes", isExpanded: $isExploreExpanded, hint: "Shows class photos")
 
             if isExploreExpanded {
                 HomeCarouselRow(items: ClassFamily.allCases, count: isRegular ? 15 : 9, span: 2) { family in
@@ -563,23 +580,36 @@ struct HomeView: View {
         if let product = offer.product { selectedPlan = product } else { router.openShop() }
     }
 
-    /// Small cards and a one-line merch card: there when wanted, never louder than the classes.
+    /// Folded to its heading by default; open, it shows a few small cards (for pay-as-you-go
+    /// members or anyone running low) and a one-line merch card. Never louder than the classes.
+    @ViewBuilder
     private var shopRow: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HomeRowHeader(title: "Studio Shop", actionTitle: "Shop") { router.openShop() }
-            if !shop.hasLoaded {
-                SkeletonBlock(height: 76, radius: Theme.cardRadius)
-            } else {
-                HomeCarouselRow(items: ShopPromo.items(for: shop, excluding: offer), count: isRegular ? 7 : 4, span: 3) { promo in
-                    Button {
-                        if let product = promo.product { selectedPlan = product } else { router.openShop() }
-                    } label: { ShopPromoCard(promo: promo) }
-                        .buttonStyle(PressableCardStyle())
+        if shop.hasLoaded, showsShopCards || !shop.merch.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                FoldHeader(title: "Studio Shop", isExpanded: $isShopExpanded,
+                           collapsedLabel: "SHOW", hint: "Shows memberships, packs and merch")
+                if isShopExpanded {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if showsShopCards {
+                            HomeCarouselRow(items: ShopPromo.items(for: shop, excluding: homeOffer),
+                                            count: isRegular ? 7 : 4, span: 3) { promo in
+                                Button {
+                                    if let product = promo.product { selectedPlan = product } else { router.openShop() }
+                                } label: { ShopPromoCard(promo: promo) }
+                                    .buttonStyle(PressableCardStyle())
+                            }
+                        }
+                        if !shop.merch.isEmpty {
+                            Button { router.openShop(.merch) } label: { MerchStrip(items: shop.merch) }
+                                .buttonStyle(PressableCardStyle())
+                        }
+                        Button { router.openShop() } label: {
+                            Text("Visit the Studio Shop")
+                        }
+                        .buttonStyle(QuietButtonStyle())
+                    }
+                    .transition(.opacity)
                 }
-            }
-            if !shop.merch.isEmpty {
-                Button { router.openShop(.merch) } label: { MerchStrip(items: shop.merch) }
-                    .buttonStyle(PressableCardStyle())
             }
         }
     }

@@ -32,6 +32,40 @@ struct HomeRowHeader: View {
     }
 }
 
+/// A section heading that folds its section open and closed ("SHOW ALL" / "LESS"). Remembers
+/// its state through the binding (an @AppStorage on Home).
+struct FoldHeader: View {
+    let title: String
+    @Binding var isExpanded: Bool
+    var collapsedLabel = "SHOW ALL"
+    var hint: String
+    @Environment(\.calmMotion) private var calm
+
+    var body: some View {
+        Button {
+            withAnimation(Motion.choose(Motion.ease, calm: calm)) { isExpanded.toggle() }
+        } label: {
+            HStack(alignment: .firstTextBaseline) {
+                SectionHeader(text: title)
+                Spacer()
+                HStack(spacing: 4) {
+                    Text(isExpanded ? "LESS" : collapsedLabel)
+                        .font(Typo.label)
+                        .tracking(1.4)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .medium))
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                }
+                .foregroundStyle(Theme.secondaryText)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(isExpanded ? "Open" : "Folded")
+        .accessibilityHint(isExpanded ? "Shows less" : hint)
+    }
+}
+
 /// A sideways row that reaches the screen edges while its cards line up with the page margin.
 struct HomeCarouselRow<Item: Identifiable, Card: View>: View {
     let items: [Item]
