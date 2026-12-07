@@ -6,6 +6,7 @@ struct ClassDetailView: View {
     @Environment(\.openURL) private var openURL
     @State private var vm: ClassDetailViewModel
     @State private var isConfirmingCancel = false
+    @State private var isToppingUp = false
     @State private var calendarNote: String?
     @State private var calendarAdded = 0
     @State private var isWide = false
@@ -89,6 +90,7 @@ struct ClassDetailView: View {
                         if let session = vm.session {
                             header(session)
                             actionErrorCard
+                            outOfCreditsBanner
                             Hairline()
                             pickerSection
                             contextLine
@@ -174,6 +176,7 @@ struct ClassDetailView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     if vm.session != nil {
                         actionErrorCard
+                        outOfCreditsBanner
                         pickerSection
                         contextLine
                         inlineActions
@@ -214,6 +217,19 @@ struct ClassDetailView: View {
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: Theme.sheetRadius, topTrailingRadius: Theme.sheetRadius, style: .continuous))
         .padding(.top, -Theme.sheetRadius)
         .animation(Motion.choose(Motion.ease, calm: calm), value: vm.actionError)
+    }
+
+    /// Out of classes and looking at a class they could book: offer the top-up before they try.
+    @ViewBuilder
+    private var outOfCreditsBanner: some View {
+        if let credits = store.credits, !credits.isUnlimited, credits.creditCount == 0,
+           vm.mode == .bookable, !vm.isBooked, vm.actionError?.kind != .outOfCredits {
+            OutOfCreditsBanner { isToppingUp = true }
+                .transition(.opacity)
+                .sheet(isPresented: $isToppingUp, onDismiss: {
+                    Task { await store.refreshCredits() }
+                }) { QuickTopUpSheet() }
+        }
     }
 
     @ViewBuilder

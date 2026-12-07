@@ -105,6 +105,36 @@ final class ShopStore {
         valueMemberships.compactMap(\.commitmentMonths).filter { $0 > 0 }.min()
     }
 
+    /// One entry per value membership (I Fancy, I Like, I Love), whatever the commitment
+    /// versions: the list stays short and the toggle lives in the plan sheet.
+    var membershipGroups: [[ShopProduct]] {
+        var order: [String] = []
+        var groups: [String: [ShopProduct]] = [:]
+        for p in valueMemberships {
+            if groups[p.name] == nil { order.append(p.name) }
+            groups[p.name, default: []].append(p)
+        }
+        return order.compactMap { groups[$0] }
+    }
+
+    /// The other versions of a membership (3-month commitment vs none), itself included.
+    func variants(of product: ShopProduct) -> [ShopProduct] {
+        guard product.kindValue == .membership, !product.isObsessed else { return [product] }
+        let same = valueMemberships.filter { $0.name == product.name }
+        return same.isEmpty ? [product] : same
+    }
+
+    /// Which version to show first for a group: the member's own, the one the database picked,
+    /// else the commitment version (the lower "from" price).
+    func lead(of group: [ShopProduct]) -> ShopProduct? {
+        group.first(where: \.isMine)
+            ?? group.first(where: { $0.id == recommended?.id })
+            ?? group.min { ($0.priceCents ?? .max) < ($1.priceCents ?? .max) }
+    }
+
+    /// Gift cards lead the Shop in gifting season (the database decides when).
+    var isGiftSeason: Bool { giftCard?.featured ?? false }
+
     /// Lowest membership price, for "Memberships from $109/mo".
     var membershipsFrom: ShopProduct? {
         valueMemberships.filter { $0.priceCents != nil }.min { ($0.priceCents ?? 0) < ($1.priceCents ?? 0) }

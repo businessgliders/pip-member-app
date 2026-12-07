@@ -88,30 +88,45 @@ struct CommitmentToggle: View {
     }
 }
 
-/// A value membership: name, classes a month, per-class price, price pill.
+/// A value membership: name, how often it suits, classes and per-class price, price pill
+/// ("from" when a commitment version is cheaper).
 struct MembershipRow: View {
     let product: ShopProduct
+    var hasOptions = false
     var badge: String? = nil
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
+                if let badge, !product.isMine {
+                    EyebrowText(badge, color: Theme.caramel, size: 11)
+                }
                 HStack(spacing: 8) {
                     Text(product.name)
                         .font(Typo.font(21, .light, relativeTo: .title3))
                         .foregroundStyle(Theme.ink)
                     if product.isMine { Chip(text: "Your plan", style: .caramel) }
                 }
-                if let badge, !product.isMine {
-                    EyebrowText(badge, color: Theme.caramel, size: 11)
+                if let suits = product.suitsLabel {
+                    Text(suits)
+                        .font(Typo.font(15, .medium, relativeTo: .subheadline))
+                        .foregroundStyle(Theme.ink)
                 }
                 Text([product.creditsText, product.perClassText].compactMap { $0 }.joined(separator: " · "))
-                    .font(Typo.font(14, .regular, relativeTo: .subheadline))
+                    .font(Typo.font(13, .regular, relativeTo: .footnote))
                     .monospacedDigit()
                     .foregroundStyle(Theme.secondaryText)
             }
             Spacer(minLength: 8)
-            PricePill(product: product)
+            VStack(alignment: .trailing, spacing: 4) {
+                if hasOptions {
+                    Text("FROM")
+                        .font(Typo.font(10, .medium, relativeTo: .caption2))
+                        .tracking(1.2)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                PricePill(product: product)
+            }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 18)
@@ -124,6 +139,22 @@ struct MembershipRow: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// "+1 FREE" beside a pack's class count.
+struct BonusTag: View {
+    let text: String
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(Typo.font(10, .medium, relativeTo: .caption2))
+            .tracking(1.1)
+            .monospacedDigit()
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 8)
+            .frame(height: 20)
+            .background(Theme.blush, in: Capsule())
     }
 }
 
@@ -143,6 +174,7 @@ struct PackTile: View {
                 Text(product.credits == 1 ? "class" : "classes")
                     .font(Typo.font(14, .regular, relativeTo: .subheadline))
                     .foregroundStyle(Theme.secondaryText)
+                if let bonus = product.bonusText { BonusTag(text: bonus) }
             }
             Text(product.name)
                 .font(Typo.font(14, .medium, relativeTo: .subheadline))
@@ -180,10 +212,13 @@ struct ShareRow: View {
                 Text(product.name)
                     .font(Typo.font(17, .regular, relativeTo: .headline))
                     .foregroundStyle(Theme.ink)
-                Text(subtitle)
-                    .font(Typo.font(14, .regular, relativeTo: .subheadline))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.secondaryText)
+                HStack(spacing: 8) {
+                    Text(subtitle)
+                        .font(Typo.font(14, .regular, relativeTo: .subheadline))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.secondaryText)
+                    if let bonus = product.bonusText { BonusTag(text: bonus) }
+                }
             }
             Spacer(minLength: 8)
             PricePill(product: product)
@@ -211,9 +246,21 @@ struct ObsessedSpotlight: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
-                EyebrowText("Most loved", color: accent)
+                EyebrowText("Unlimited", color: accent)
                 Spacer()
-                if product.isMine { EyebrowText("Your plan", color: accent) }
+                if product.isMine {
+                    EyebrowText("Your plan", color: accent)
+                } else if let spots = product.spotsText {
+                    // Honest scarcity: the database counts the spots.
+                    Text(spots.uppercased())
+                        .font(Typo.font(11, .medium, relativeTo: .caption2))
+                        .tracking(1.3)
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.fixedInk)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background(Theme.cream, in: Capsule())
+                }
             }
             Text("You don't count credits when you're obsessed.")
                 .font(Typo.serif(30))
@@ -250,7 +297,7 @@ struct ObsessedSpotlight: View {
             }
             .padding(.top, 4)
             Button(action: onChoose) {
-                Text(product.isMine ? "See my plan" : "Become obsessed")
+                Text(product.isMine ? "See my plan" : (product.isSoldOut ? "See details" : "Become obsessed"))
                     .font(Typo.button)
                     .tracking(1.6)
                     .textCase(.uppercase)

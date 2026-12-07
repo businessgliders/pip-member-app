@@ -29,6 +29,11 @@ nonisolated struct ShopProduct: Decodable, Identifiable, Equatable, Sendable {
     let isMyPlan: Bool?
     let canPurchase: Bool?
     let clientStatus: String?
+    let bonusCredits: Int?
+    let spotsLeft: Int?
+    let suitsLabel: String?
+    let isPopular: Bool?
+    let isFeatured: Bool?
 
     var id: String { productId }
 
@@ -52,6 +57,22 @@ nonisolated struct ShopProduct: Decodable, Identifiable, Equatable, Sendable {
     var purchasable: Bool { canPurchase ?? false }
     var startsOnFirstVisit: Bool { validityStarts == "first_attended_class" }
     var isObsessed: Bool { family == "obsessed" }
+    var bonus: Int { bonusCredits ?? 0 }
+    var popular: Bool { isPopular ?? false }
+    var featured: Bool { isFeatured ?? false }
+    /// Limited memberships: spots still open (nil = no limit).
+    var isLimited: Bool { spotsLeft != nil }
+    var isSoldOut: Bool { spotsLeft == 0 }
+
+    /// "+1 free" on packs with bonus classes.
+    var bonusText: String? { bonus > 0 ? "+\(bonus) free" : nil }
+
+    /// "8 spots left", "1 spot left", "Fully booked".
+    var spotsText: String? {
+        guard let spotsLeft else { return nil }
+        if spotsLeft == 0 { return "All spots taken" }
+        return spotsLeft == 1 ? "Only 1 spot left" : "Only \(spotsLeft) spots left"
+    }
 
     /// "Pink, I Love" → "I Love": the part after "Pink, " reads better under a PINK eyebrow.
     var shortName: String {
@@ -102,6 +123,8 @@ nonisolated struct ShopProduct: Decodable, Identifiable, Equatable, Sendable {
     var details: [(icon: String, text: String)] {
         var lines: [(String, String)] = []
         if !creditsText.isEmpty { lines.append((unlimited ? "infinity" : "circle.hexagongrid", creditsText)) }
+        if bonus > 0 { lines.append(("gift", bonus == 1 ? "Plus 1 bonus class, free" : "Plus \(bonus) bonus classes, free")) }
+        if let suitsLabel { lines.append(("figure.pilates", "Suits coming \(suitsLabel.lowercased())")) }
         if let validityLabel {
             lines.append(("calendar", startsOnFirstVisit
                           ? "Use within \(validityLabel) of your first class"

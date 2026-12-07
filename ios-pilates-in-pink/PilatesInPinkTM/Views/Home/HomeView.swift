@@ -218,7 +218,10 @@ struct HomeView: View {
     /// just get the merch line.
     private var showsShopCards: Bool {
         guard let insights = shop.insights else { return false }
-        if insights.unlimited { return false }
+        // Unlimited members: only gift cards, and only in gifting season.
+        if insights.unlimited { return shop.isGiftSeason }
+        // Mid-intro: no selling until the database says it's time.
+        if insights.introCreditsLeft != nil, insights.kind == .onTrack { return false }
         return !shop.hasPlan || insights.low
     }
 

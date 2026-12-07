@@ -27,6 +27,13 @@ struct ShopOffer: Equatable {
                              title: "New here? Start with \(intro.name)",
                              detail: "\(intro.creditsText) for \(intro.priceText).",
                              action: "See offer", product: intro)
+        case .afterIntro:
+            guard let plan = shop.recommended else { break }
+            let left = insights.introCreditsLeft.map { $0 == 1 ? "1 intro class left. " : "\($0) intro classes left. " } ?? ""
+            return ShopOffer(id: "after-intro-\(plan.id)", icon: "sparkles",
+                             title: "Keep your momentum",
+                             detail: "\(left)\(plan.name) suits how often you come.",
+                             action: "See plan", product: plan)
         case .saveWithMembership, .upgrade:
             guard let plan = shop.recommended, insights.savings > 0 else { break }
             return ShopOffer(id: "save-\(plan.id)", icon: "arrow.up.right",
@@ -126,8 +133,10 @@ struct ShopPromo: Identifiable {
                                    detail: "No commitment", photo: "class_sculpt_wide"))
         }
         if let gift = shop.giftCard {
-            items.append(ShopPromo(id: "gift", eyebrow: "Gift cards", title: "Give Pilates",
-                                   detail: gift.priceText, photo: "hero_4", icon: "gift", product: gift))
+            let promo = ShopPromo(id: "gift", eyebrow: gift.featured ? "Gifting season" : "Gift cards",
+                                  title: "Give Pilates", detail: gift.priceText, photo: "hero_4", icon: "gift", product: gift)
+            // In gifting season (the database says when) the gift card leads the row.
+            if gift.featured { items.insert(promo, at: 0) } else { items.append(promo) }
         }
         return Array(items.prefix(3))
     }

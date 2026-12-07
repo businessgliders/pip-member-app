@@ -86,6 +86,14 @@ struct BalanceCard: View {
                 .foregroundStyle(insights.low && !insights.unlimited ? Theme.ink : Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
 
+            if let saved = savedLine {
+                Label(saved, systemImage: "sparkles")
+                    .font(Typo.font(14, .medium, relativeTo: .subheadline))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.caramel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if !insights.unlimited, !topUps.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("QUICK TOP-UP")
@@ -114,6 +122,17 @@ struct BalanceCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(insights.low && !insights.unlimited ? Theme.blush : Theme.card,
                     in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+    }
+
+    /// "You've saved $142 on your plan since March." Worked out by the database.
+    private var savedLine: String? {
+        guard insights.savedSoFar > 0 else { return nil }
+        let amount = ShopProduct.money(insights.savedSoFar)
+        if let since = insights.savedSinceDate,
+           !StudioTime.calendar.isDate(since, equalTo: .now, toGranularity: .month) {
+            return "You've saved \(amount) on your plan since \(StudioTime.format(since, "MMMM"))."
+        }
+        return "You've saved \(amount) on your plan so far."
     }
 
     private var paceLine: String {
@@ -186,10 +205,11 @@ struct SavingsCard: View {
 
     private let accent = Color(hex: 0xDDA683)
     private var isUpgrade: Bool { insights.kind == .upgrade }
+    private var isAfterIntro: Bool { insights.kind == .afterIntro }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            EyebrowText(isUpgrade ? "Time to level up" : "Picked for you", color: accent)
+            EyebrowText(isAfterIntro ? "Keep your momentum" : (isUpgrade ? "Time to level up" : "Picked for you"), color: accent)
             Text(headline)
                 .font(Typo.serif(32))
                 .foregroundStyle(Theme.cream)
@@ -237,6 +257,7 @@ struct SavingsCard: View {
     }
 
     private var headline: String {
+        if isAfterIntro, insights.savings <= 0 { return "Keep the rhythm going." }
         if insights.savings > 0 { return "Save \(ShopProduct.money(insights.savings)) a month." }
         return isUpgrade ? "More classes, for your rhythm." : "Come more, pay less."
     }
@@ -244,6 +265,18 @@ struct SavingsCard: View {
     private var bodyLine: String {
         let pace = insights.paceRounded
         let gives = "\(product.name) gives you \(product.creditsText.lowercased()) for \(product.priceText)\(product.priceSuffix ?? "")."
+        if isAfterIntro {
+            var line = ""
+            if let used = insights.introClassesUsed, used > 0 {
+                line = used == 1 ? "You've been to your first class. " : "You've been to \(used) classes. "
+            }
+            if let left = insights.introCreditsLeft {
+                line += left == 1 ? "1 intro class left" : "\(left) intro classes left"
+                if let ends = insights.introExpiryDate { line += ", until \(StudioTime.format(ends, "MMMM d"))" }
+                line += ". "
+            }
+            return line + gives
+        }
         if isUpgrade, let current {
             return "You've been coming about \(pace) times a month, more than the \(current.creditsText.lowercased()) in \(current.name). \(gives)"
         }

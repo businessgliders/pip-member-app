@@ -4,9 +4,32 @@ import SwiftUI
 /// product is linked to Stripe (`can_purchase` from the database); until then it points to the
 /// front desk.
 struct PlanSheet: View {
-    let product: ShopProduct
+    @Environment(ShopStore.self) private var shop
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.calmMotion) private var calm
+    /// The version on show: a membership can switch between its commitment versions here.
+    @State private var product: ShopProduct
+
+    init(product: ShopProduct) {
+        _product = State(initialValue: product)
+    }
+
+    private var variants: [ShopProduct] { shop.variants(of: product) }
+
+    /// Both a commitment and a no-commitment version exist: offer the choice here, not in the list.
+    private var offersCommitment: Bool {
+        variants.contains(where: \.hasCommitment) && variants.contains(where: { !$0.hasCommitment })
+    }
+
+    private var committed: Binding<Bool> {
+        Binding(
+            get: { product.hasCommitment },
+            set: { want in
+                if let other = variants.first(where: { $0.hasCommitment == want }) { product = other }
+            }
+        )
+    }
 
     var body: some View {
         ScrollView {
@@ -86,6 +109,21 @@ struct PlanSheet: View {
                 }
             }
             .padding(.top, 6)
+            .contentTransition(.numericText())
+            .animation(Motion.choose(Motion.ease, calm: calm), value: product.id)
+            if offersCommitment {
+                CommitmentToggle(committed: committed,
+                                 months: variants.compactMap(\.commitmentMonths).filter { $0 > 0 }.min() ?? 3)
+                    .padding(.top, 8)
+                    .sensoryFeedback(.selection, trigger: product.id)
+            }
+            if let spots = product.spotsText, !product.isMine {
+                Label(spots, systemImage: "person.2")
+                    .font(Typo.font(14, .medium, relativeTo: .subheadline))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.caramel)
+                    .padding(.top, 4)
+            }
         }
     }
 
@@ -124,6 +162,11 @@ struct PlanSheet: View {
                 Text("This is your current plan.")
                     .font(Typo.secondary)
                     .foregroundStyle(Theme.secondaryText)
+            } else if product.isSoldOut {
+                Text("Every spot is taken right now. Ask the front desk to add you to the list for the next one.")
+                    .font(Typo.secondary)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             } else if product.purchasable {
                 // Turned on once Stripe checkout is connected (server-side).
                 Button {} label: { Label("Pay with Apple Pay", systemImage: "apple.logo") }

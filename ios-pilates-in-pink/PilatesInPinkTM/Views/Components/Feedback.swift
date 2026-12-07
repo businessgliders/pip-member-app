@@ -93,7 +93,7 @@ struct ErrorCard: View {
                 }
             }
             if error.kind == .outOfCredits {
-                Button { isShowingShop = true } label: { Text("Get more classes") }
+                Button { isShowingShop = true } label: { Text("Top up") }
                     .buttonStyle(PillButtonStyle())
             } else if let actionTitle, let action {
                 Button(actionTitle, action: action)
@@ -101,10 +101,7 @@ struct ErrorCard: View {
             }
         }
         .cardStyle(padding: 18)
-        .sheet(isPresented: $isShowingShop) {
-            NavigationStack { ShopView(isSheet: true) }
-                .presentationCornerRadius(Theme.sheetRadius)
-        }
+        .sheet(isPresented: $isShowingShop) { QuickTopUpSheet() }
     }
 
     private var icon: String {

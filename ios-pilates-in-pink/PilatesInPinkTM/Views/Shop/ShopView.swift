@@ -16,7 +16,6 @@ struct ShopView: View {
     @Environment(Router.self) private var router
     @Environment(\.calmMotion) private var calm
     @Environment(\.dismiss) private var dismiss
-    @State private var committed = true
     @State private var selected: ShopProduct?
     @State private var selectedMerch: MerchProduct?
     @State private var isFinding = false
@@ -85,7 +84,6 @@ struct ShopView: View {
                 isFinding = false
             }
         }
-        .sensoryFeedback(.selection, trigger: committed)
     }
 
     // MARK: Hero
@@ -120,7 +118,7 @@ struct ShopView: View {
                         .foregroundStyle(.white)
                         .contentTransition(.opacity)
                         .accessibilityAddTraits(.isHeader)
-                    if aisle == .classes, shop.hasLoaded, !shop.products.isEmpty {
+                    if aisle == .classes, shop.hasLoaded, !shop.products.isEmpty, shop.insights?.unlimited != true {
                         finderButton
                             .padding(.top, 6)
                             .transition(.opacity)
@@ -213,30 +211,56 @@ struct ShopView: View {
         let insights = shop.insights
         let rec = insights?.kind
         let unlimited = insights?.unlimited == true
-        let showsBalance = insights != nil && (shop.hasPlan || (insights?.credits ?? 0) > 0 || unlimited)
+        // Unlimited members have every class already: no plans or packs, just merch and gifts.
+        if unlimited {
+            var order: [Section] = []
+            if insights != nil { order.append(.balance) }
+            if shop.giftCard != nil { order.append(.gift) }
+            if !shop.merch.isEmpty { order.append(.merch) }
+            return order
+        }
+        let showsBalance = insights != nil && (shop.hasPlan || (insights?.credits ?? 0) > 0)
         var order: [Section] = []
+        if showsBalance { order += [.balance] }
         if rec == .intro, shop.intro != nil {
-            // Balance first, always short; the intro right under it, compact.
-            if showsBalance { order += [.balance] }
             order += [.intro]
         } else {
-            if showsBalance { order += [.balance] }
-            if rec == .saveWithMembership || rec == .upgrade, shop.recommended != nil {
+            if showsPick {
                 order += [.pick]
-            } else if !shop.hasPlan, !unlimited, shop.membershipsFrom != nil {
+            } else if !shop.hasPlan, shop.membershipsFrom != nil, insights?.introCreditsLeft == nil {
+                // (Not while they're still on the intro: no selling mid-intro.)
                 order += [.nudge]
             }
             if shop.intro != nil { order += [.intro] }
         }
-        // "Help me choose" lives on the hero now, so memberships come straight after.
-        order += [.memberships, .obsessed, .packs, .share, .merch, .gift]
-        if shop.memberships(committed: committed).isEmpty { order.removeAll { $0 == .memberships } }
+        // "Help me choose" lives on the hero, so memberships come straight after.
+        var tail: [Section] = [.memberships, .obsessed, .packs, .share, .merch, .gift]
+        if shop.isGiftSeason { tail = [.gift] + tail.filter { $0 != .gift } }
+        order += tail
+        if shop.membershipGroups.isEmpty { order.removeAll { $0 == .memberships } }
         if shop.obsessed == nil { order.removeAll { $0 == .obsessed } }
         if shop.packs.isEmpty { order.removeAll { $0 == .packs } }
         if shop.shareables.isEmpty { order.removeAll { $0 == .share } }
         if shop.merch.isEmpty { order.removeAll { $0 == .merch } }
         if shop.giftCard == nil { order.removeAll { $0 == .gift } }
         return order
+    }
+
+    /// The database picked a plan for them: a saving, an upgrade, or what comes after the intro.
+    private var showsPick: Bool {
+        guard let rec = shop.insights?.kind, shop.recommended != nil else { return false }
+        return rec == .saveWithMembership || rec == .upgrade || rec == .afterIntro
+    }
+
+    /// At most one plan is highlighted on the screen, so the highlight means something.
+    private enum Highlight: Equatable { case intro, pick, topUp, popular, none }
+
+    private var highlight: Highlight {
+        if shop.insights?.kind == .intro, shop.intro != nil { return .intro }
+        if showsPick { return .pick }
+        if let insights = shop.insights, insights.low, shop.suggestedTopUp != nil { return .topUp }
+        if shop.products.contains(where: { $0.popular && $0.kindValue == .membership }) { return .popular }
+        return .none
     }
 
     @ViewBuilder
@@ -249,7 +273,7 @@ struct ShopView: View {
                     planName: studio.credits?.membershipName,
                     renews: studio.credits?.renewsDate,
                     topUps: shop.packs,
-                    suggested: shop.suggestedTopUp,
+                    suggested: highlight == .topUp ? shop.suggestedTopUp : nil,
                     onPick: { selected = $0 }
                 )
             }
@@ -334,29 +358,27 @@ struct ShopView: View {
         return line
     }
 
+    /// One row per membership, picked by how often you come. The commitment choice waits
+    /// inside the plan sheet, so the list stays short.
     private var membershipsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             ShopSectionHeader(eyebrow: "Value", title: "Memberships",
-                              subtitle: "Fresh classes every month, at the best price per class.")
-            if shop.offersCommitmentChoice {
-                CommitmentToggle(committed: $committed, months: shop.commitmentMonths ?? 3)
-            }
+                              subtitle: "Fresh classes every month. Pick by how often you come.")
             VStack(spacing: Theme.gap) {
-                ForEach(shop.memberships(committed: committed)) { product in
-                    Button { selected = product } label: {
-                        MembershipRow(product: product, badge: product.id == shop.recommended?.id ? "Picked for you" : nil)
+                ForEach(membershipLeads, id: \.product.id) { lead in
+                    Button { selected = lead.product } label: {
+                        MembershipRow(product: lead.product, hasOptions: lead.hasOptions,
+                                      badge: highlight == .popular && lead.isPopular ? "Most popular" : nil)
                     }
                     .buttonStyle(PressableCardStyle())
-                    .transition(.opacity)
                 }
             }
-            .animation(Motion.choose(Motion.ease, calm: calm), value: committed)
         }
-        .onAppear {
-            // Show the commitment version the database picked for them.
-            if let rec = shop.recommended, rec.kindValue == .membership, !rec.isObsessed, shop.offersCommitmentChoice {
-                committed = rec.hasCommitment
-            }
+    }
+
+    private var membershipLeads: [(product: ShopProduct, hasOptions: Bool, isPopular: Bool)] {
+        shop.membershipGroups.compactMap { group in
+            shop.lead(of: group).map { ($0, group.count > 1, group.contains(where: \.popular)) }
         }
     }
 
@@ -372,8 +394,7 @@ struct ShopView: View {
             LazyVGrid(columns: twoColumns, spacing: Theme.gap) {
                 ForEach(shop.packs) { product in
                     Button { selected = product } label: {
-                        PackTile(product: product,
-                                 badge: product.id == shop.suggestedTopUp?.id && shop.insights?.low == true ? "Suggested" : nil)
+                        PackTile(product: product)
                     }
                     .buttonStyle(PressableCardStyle())
                 }

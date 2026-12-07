@@ -21,9 +21,14 @@ nonisolated struct ShopInsights: Decodable, Equatable, Sendable {
     let monthlyCostNowCents: Int?
     let monthlySavingsCents: Int?
     let topUpProductId: String?
+    let savedSoFarCents: Int?
+    let savedSince: String?
+    let introClassesUsed: Int?
+    let introCreditsLeft: Int?
+    let introExpiresAt: String?
 
     enum Recommendation: String {
-        case intro, saveWithMembership = "save_with_membership", upgrade, topUp = "top_up", onTrack = "on_track", unlimited
+        case intro, afterIntro = "after_intro", saveWithMembership = "save_with_membership", upgrade, topUp = "top_up", onTrack = "on_track", unlimited
     }
 
     var kind: Recommendation? { recommendation.flatMap(Recommendation.init(rawValue:)) }
@@ -31,6 +36,11 @@ nonisolated struct ShopInsights: Decodable, Equatable, Sendable {
     var unlimited: Bool { hasUnlimited ?? false }
     var low: Bool { isLowBalance ?? false }
     var savings: Int { monthlySavingsCents ?? 0 }
+
+    /// What their plan has saved them so far (drop-in price of classes taken minus plan cost).
+    var savedSoFar: Int { savedSoFarCents ?? 0 }
+    var savedSinceDate: Date? { StudioTime.parse(savedSince) }
+    var introExpiryDate: Date? { StudioTime.parse(introExpiresAt) }
 
     /// About how many classes a month they come, rounded for people ("about 3").
     var paceRounded: Int { Int((monthlyPace ?? 0).rounded()) }
