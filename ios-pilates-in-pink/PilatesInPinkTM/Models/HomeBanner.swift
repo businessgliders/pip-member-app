@@ -34,7 +34,10 @@ nonisolated struct HomeBanner: Codable, Equatable, Sendable, Identifiable {
         case none
     }
 
-    var action: Action {
+    var action: Action { Self.action(type: actionType, value: actionValue) }
+
+    /// Shared with `home_cards`, which uses the same action columns.
+    static func action(type actionType: String?, value actionValue: String?) -> Action {
         let value = actionValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         switch actionType?.lowercased() {
         case "classes": return .classes(nil)

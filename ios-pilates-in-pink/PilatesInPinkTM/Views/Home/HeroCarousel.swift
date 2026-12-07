@@ -54,9 +54,10 @@ nonisolated struct HeroSlide: Identifiable, Equatable {
     ]
 }
 
-/// Full-bleed photo carousel with page dots. Slides cross-fade every 6s (paused while the member is
-/// touching or scrolling), each photo slowly pushes in, and the words rise in just after the photo.
-/// A horizontal swipe changes slide with the same cross-fade.
+/// Full-bleed photo carousel with page dots. Every 6s (paused while the member is touching or
+/// scrolling) the next slide, photo and words together, slides in from the right; each photo slowly
+/// pushes in, and the words rise in just after it arrives. The slides follow a horizontal drag.
+/// With Reduce Motion or Low Power Mode, slides cross-fade instead.
 /// On the iPhone Duo inner display (`fold` set), the photo sits in the left pane and the words
 /// in the right, so neither the photo's subject nor any text lands on the fold.
 struct HeroCarousel: View {
@@ -74,24 +75,34 @@ struct HeroCarousel: View {
     @State private var isTouching = false
     @State private var lastChange = Date()
     @State private var swipes = 0
-    /// The slide fading out during a cross-fade; only it and the current slide are drawn.
-    @State private var outgoing: Int?
+    /// How far the slides are pulled sideways (a drag, or a slide change in progress).
+    @State private var dragX: CGFloat = 0
+    @State private var width: CGFloat = 0
+    @State private var isSliding = false
 
     private var isSingle: Bool { slides.count <= 1 }
 
     var body: some View {
         ZStack {
-            ForEach(Array(slides.enumerated()), id: \.element.id) { position, slide in
-                if position == index || position == outgoing {
-                    let isCurrent = position == index
-                    slideView(slide, at: position)
-                        .opacity(isCurrent ? 1 : 0)
-                        .allowsHitTesting(isCurrent)
-                        .accessibilityHidden(!isCurrent)
+            if slides.indices.contains(index) {
+                if calm || isSingle {
+                    slideView(slides[index], at: index)
+                        .id(slides[index].id)
+                        .transition(.opacity)
+                } else {
+                    // The current slide and its neighbours, side by side; only the current one is live.
+                    ForEach([-1, 0, 1], id: \.self) { step in
+                        let position = wrapped(index + step)
+                        slideView(slides[position], at: position)
+                            .offset(x: CGFloat(step) * width + dragX)
+                            .allowsHitTesting(step == 0)
+                            .accessibilityHidden(step != 0)
+                    }
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // Touches (and the swipe) stay inside the hero's own frame.
         .clipped()
         .contentShape(Rectangle())
@@ -110,7 +121,7 @@ struct HeroCarousel: View {
                 var still = Transaction()
                 still.disablesAnimations = true
                 withTransaction(still) {
-                    outgoing = nil
+                    dragX = 0
                     index = 0
                     textIndex = 0
                 }
@@ -122,14 +133,11 @@ struct HeroCarousel: View {
             still.disablesAnimations = true
             withTransaction(still) { isZooming = false }
         }
-        .onChange(of: index) { oldValue, newValue in
+        .onChange(of: index) { _, newValue in
             lastChange = Date()
-            outgoing = oldValue
             Task {
                 try? await Task.sleep(for: .seconds(Motion.heroTextDelay))
                 withAnimation(Motion.choose(Motion.easeLong, calm: calm)) { textIndex = newValue }
-                try? await Task.sleep(for: .seconds(Motion.longest))
-                if outgoing == oldValue { outgoing = nil }
             }
         }
         .onChange(of: isScrolling) { _, _ in lastChange = Date() }
@@ -146,27 +154,66 @@ struct HeroCarousel: View {
                 // One banner: no auto-advance.
                 guard slides.count > 1, !isTouching, !isScrolling,
                       Date().timeIntervalSince(lastChange) >= Motion.heroSlideInterval else { continue }
-                show((index + 1) % slides.count)
+                advance(by: 1)
             }
         }
         .sensoryFeedback(.selection, trigger: swipes)
     }
 
+    private func wrapped(_ position: Int) -> Int {
+        let count = max(slides.count, 1)
+        return ((position % count) + count) % count
+    }
+
+    /// Slides one step forward (1) or back (-1): the next slide pushes the current one out.
+    private func advance(by step: Int) {
+        guard slides.count > 1, !isSliding else { return }
+        if calm || width == 0 {
+            withAnimation(Motion.fade) { index = wrapped(index + step) }
+            return
+        }
+        isSliding = true
+        withAnimation(Motion.heroSlideChange) {
+            dragX = -CGFloat(step) * width
+        } completion: {
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) {
+                index = wrapped(index + step)
+                dragX = 0
+            }
+            isSliding = false
+        }
+    }
+
+    /// For VoiceOver: jump straight to a slide.
     private func show(_ newIndex: Int) {
-        withAnimation(Motion.choose(Motion.heroSlideChange, calm: calm)) { index = newIndex }
+        guard newIndex != index else { return }
+        withAnimation(Motion.fade) { index = newIndex }
     }
 
     private var swipe: some Gesture {
         DragGesture(minimumDistance: 16)
-            .onChanged { _ in if !isTouching { isTouching = true } }
+            .onChanged { value in
+                if !isTouching { isTouching = true }
+                let dx = value.translation.width
+                // Follow the finger only for sideways drags, so the page still scrolls up and down.
+                guard !calm, !isSliding, abs(dx) > abs(value.translation.height) else { return }
+                dragX = dx
+            }
             .onEnded { value in
                 isTouching = false
                 lastChange = Date()
                 let dx = value.translation.width
-                let dy = value.translation.height
-                guard slides.count > 1, abs(dx) > 50, abs(dx) > abs(dy) * 1.5 else { return }
+                let flung = value.predictedEndTranslation.width
+                guard slides.count > 1, !isSliding,
+                      abs(dx) > abs(value.translation.height),
+                      abs(dx) > 50 || abs(flung) > width * 0.5 else {
+                    if dragX != 0 { withAnimation(Motion.ease) { dragX = 0 } }
+                    return
+                }
                 swipes += 1
-                show(dx < 0 ? (index + 1) % slides.count : (index - 1 + slides.count) % slides.count)
+                advance(by: flung < 0 ? 1 : -1)
             }
     }
 
@@ -210,8 +257,14 @@ struct HeroCarousel: View {
                     .clipped()
                     .animation(.easeInOut(duration: Motion.heroPushInDuration), value: index)
                     .animation(.easeInOut(duration: Motion.heroPushInDuration), value: isZooming)
+                // Bright studio photos: a deeper wash behind the headline keeps white text readable.
                 LinearGradient(
-                    colors: [Color.black.opacity(0.35), .clear, Color.black.opacity(0.15), Color.black.opacity(0.62)],
+                    stops: [
+                        .init(color: Color.black.opacity(0.35), location: 0),
+                        .init(color: .clear, location: 0.25),
+                        .init(color: Color.black.opacity(0.28), location: 0.5),
+                        .init(color: Color.black.opacity(0.72), location: 1)
+                    ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -271,7 +324,7 @@ struct HeroCarousel: View {
                     .frame(width: position == index ? 18 : 6, height: 6)
             }
         }
-        .animation(Motion.choose(Motion.spring, calm: calm), value: index)
+        .animation(Motion.choose(Motion.ease, calm: calm), value: index)
         .accessibilityElement()
         .accessibilityLabel("Slide \(index + 1) of \(slides.count)")
         .accessibilityAdjustableAction { direction in

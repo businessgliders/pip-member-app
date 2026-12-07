@@ -98,6 +98,16 @@ nonisolated struct StudioService: Sendable {
         return try decode([HomeBanner].self, from: response.data)
     }
 
+    /// Live "Studio news" cards (RLS returns only live rows), in display order.
+    func homeCards() async throws -> [HomeCard] {
+        let response = try await client
+            .from("home_cards")
+            .select("id, kind, sort_order, event_at, image_path, fallback_asset, headline, subtitle, action_type, action_value")
+            .order("sort_order")
+            .execute()
+        return try decode([HomeCard].self, from: response.data)
+    }
+
     /// Short-lived link to a private member photo.
     func signedPhotoURL(path: String) async throws -> URL {
         try await client.storage.from("avatars").createSignedURL(path: path, expiresIn: 3600)

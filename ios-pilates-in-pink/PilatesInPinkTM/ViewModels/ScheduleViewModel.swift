@@ -113,6 +113,52 @@ final class ScheduleViewModel {
         weekStart = StudioTime.startOfWeek(containing: today, weekStartDay: weekStartDay)
     }
 
+    // MARK: Jump to what's next (studio time)
+
+    private var hasPickedStartDay = false
+
+    /// Opening the tab late in the day: if today's classes are all over, open on the next day
+    /// that still has one (into next week when needed). Runs once, on the first load.
+    func pickStartDayIfNeeded() async {
+        guard !hasPickedStartDay, loadedWeek != nil, error == nil else { return }
+        hasPickedStartDay = true
+        guard StudioTime.isSameDay(selectedDay, today) else { return }
+        let now = Date()
+        func nextDay() -> Date? {
+            sessions
+                .filter { !$0.isCancelled && $0.startDate > now }
+                .map(\.startDate)
+                .min()
+                .map(StudioTime.startOfDay)
+        }
+        if let day = nextDay() {
+            if day != selectedDay, isSelectable(day) { selectedDay = day }
+            return
+        }
+        // Nothing left this week: look at next week.
+        guard canGoForward else { return }
+        weekStart = StudioTime.addDays(7, to: weekStart)
+        await load()
+        if let day = nextDay(), isSelectable(day) {
+            selectedDay = day
+        } else {
+            // Nothing there either: go back to this week so the strip still shows today.
+            weekStart = StudioTime.startOfWeek(containing: today, weekStartDay: weekStartDay)
+            await load()
+        }
+    }
+
+    /// Where the list should start on today: the most recent class that has started, so the
+    /// next bookable one sits right under it. Nil when the day hasn't begun (start at the top)
+    /// or the selected day isn't today.
+    func scrollAnchor(in rows: [ScheduleSession], now: Date = Date()) -> ScheduleSession.ID? {
+        guard StudioTime.isSameDay(selectedDay, now) else { return nil }
+        guard let next = rows.firstIndex(where: { $0.startDate > now }) else {
+            return rows.last?.id
+        }
+        return next > 0 ? rows[next - 1].id : nil
+    }
+
     func shiftWeek(by delta: Int) async {
         guard delta < 0 ? canGoBack : canGoForward else { return }
         weekStart = StudioTime.addDays(7 * delta, to: weekStart)

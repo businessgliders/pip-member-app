@@ -15,6 +15,7 @@ struct HomeView: View {
     @State private var revealStep = 0
     @State private var isScrolling = false
     @State private var safariLink: SafariLink?
+    @State private var feed = HomeFeedStore()
 
     /// The studio's banners; the bundled welcome slide only before they've ever loaded.
     private var slides: [HeroSlide] {
@@ -59,16 +60,20 @@ struct HomeView: View {
         .toolbar(.hidden, for: .navigationBar)
         .logoRefreshable(topPadding: topBarTop + 54) {
             async let banners: Void = bannerStore.refresh()
+            async let rows: Void = feed.refresh()
             await store.refreshAll()
-            await banners
+            _ = await (banners, rows)
         }
         .safariSheet($safariLink)
         .task(id: handoff.isSplashActive) { await revealSections() }
+        .task { await feed.refresh() }
+        // A booking, cancel or waitlist change elsewhere updates the "Coming up" cards.
+        .onChange(of: store.scheduleVersion) { _, _ in Task { await feed.refreshUpcoming() } }
     }
 
     private func revealSections() async {
         guard !handoff.isSplashActive, revealStep == 0 else { return }
-        for step in 1...3 {
+        for step in 1...5 {
             withAnimation(Motion.choose(Motion.easeLong, calm: calm)) { revealStep = step }
             try? await Task.sleep(for: .seconds(Motion.sectionStagger))
         }
@@ -167,11 +172,14 @@ struct HomeView: View {
                         .riseIn(revealStep >= 2)
                 }
             }
-            VStack(alignment: .leading, spacing: 14) {
-                SectionHeader(text: "At the Studio")
-                studioTiles
+            comingUp
+                .riseIn(revealStep >= 3)
+            exploreClasses
+                .riseIn(revealStep >= 4)
+            if !feed.cards.isEmpty {
+                studioNews
+                    .riseIn(revealStep >= 5)
             }
-            .riseIn(revealStep >= 3)
         }
         .padding(.horizontal, 20)
         .padding(.top, 30)
@@ -304,44 +312,57 @@ struct HomeView: View {
         .buttonStyle(PressableCardStyle())
     }
 
-    @ViewBuilder
-    private var studioTiles: some View {
-        if isRegular {
-            FoldReader { info in
-                if info.verticalFold() != nil {
-                    // Two tiles per side, with the gap on the fold.
-                    let families = ClassFamily.allCases
-                    let half = (families.count + 1) / 2
-                    FoldColumns {
-                        tileGrid(Array(families.prefix(half)), columns: 2)
-                    } trailing: {
-                        tileGrid(Array(families.dropFirst(half)), columns: 2)
-                    }
-                } else {
-                    tileGrid(Array(ClassFamily.allCases), columns: info.width >= 760 ? 4 : 3)
+    // MARK: Rows that scroll sideways
+
+    private func openClass(_ session: ScheduleSession) {
+        router.homePath.append(.classDetail(ClassRoute(sessionId: session.sessionId, startsAt: session.startDate)))
+    }
+
+    private var comingUp: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HomeRowHeader(title: "Coming Up", actionTitle: "Schedule") { router.openClasses() }
+            if !feed.hasLoadedUpcoming {
+                HomeCarouselRow(items: [0, 1, 2].map(SkeletonID.init), count: isRegular ? 9 : 5, span: 2) { _ in
+                    UpcomingClassSkeleton()
+                }
+            } else if feed.upcoming.isEmpty {
+                Text("No more classes in the next few days. Check the full schedule.")
+                    .font(Typo.secondary)
+                    .foregroundStyle(Theme.secondaryText)
+                    .cardStyle(padding: 16)
+            } else {
+                HomeCarouselRow(items: feed.upcoming, count: isRegular ? 9 : 5, span: 2) { session in
+                    Button { openClass(session) } label: { UpcomingClassCard(session: session) }
+                        .buttonStyle(PressableCardStyle())
                 }
             }
-        } else {
-            tileGrid(Array(ClassFamily.allCases), columns: 2)
         }
     }
 
-    private func tileGrid(_ families: [ClassFamily], columns count: Int) -> some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.gap), count: count)
-        return LazyVGrid(columns: columns, spacing: Theme.gap) {
-            ForEach(families) { family in
-                Button { router.openClasses(family: family) } label: {
-                    StudioPhoto(name: family.imageName)
-                        .aspectRatio(1, contentMode: .fit)
-                        .overlay(alignment: .bottomLeading) {
-                            PhotoLabelPill(text: family.displayName, size: 10)
-                                .padding(10)
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-                }
-                .buttonStyle(PressableCardStyle())
-                .accessibilityLabel("\(family.displayName) classes")
+    private var exploreClasses: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HomeRowHeader(title: "Explore Classes")
+            HomeCarouselRow(items: ClassFamily.allCases, count: isRegular ? 13 : 7, span: 2) { family in
+                Button { router.openClasses(family: family) } label: { ClassFamilyTile(family: family) }
+                    .buttonStyle(PressableCardStyle())
             }
         }
     }
+
+    private var studioNews: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HomeRowHeader(title: "Studio News")
+            // One card fills the row; more peek in from the right.
+            HomeCarouselRow(items: feed.cards, count: feed.cards.count == 1 ? 1 : (isRegular ? 2 : 10),
+                            span: feed.cards.count == 1 || isRegular ? 1 : 9) { card in
+                Button { handle(card.action) } label: { HomeNewsCard(card: card) }
+                    .buttonStyle(PressableCardStyle())
+                    .disabled(card.action == .none)
+            }
+        }
+    }
+}
+
+private struct SkeletonID: Identifiable {
+    let id: Int
 }

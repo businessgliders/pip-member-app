@@ -8,6 +8,7 @@ struct ClassesView: View {
     @Environment(StudioStore.self) private var store
     @Environment(Router.self) private var router
     @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.calmMotion) private var calm
     @State private var vm = ScheduleViewModel()
     @State private var hasConfigured = false
     @State private var isShowingFilters = false
@@ -49,6 +50,7 @@ struct ClassesView: View {
             }
             applyPendingFilter()
             await vm.load()
+            await vm.pickStartDayIfNeeded()
         }
         .onAppear { syncLayout(regular: isSplit) }
         .onChange(of: hSize) { _, size in syncLayout(regular: size == .regular) }
@@ -122,7 +124,8 @@ struct ClassesView: View {
             .padding(.bottom, 24)
             .readableWidth()
         }
-        .scrollPosition(id: $scrolledRow, anchor: .top)
+        // A little below the top, so the row isn't tucked under the filter button.
+        .scrollPosition(id: $scrolledRow, anchor: UnitPoint(x: 0.5, y: 0.12))
         .scrollIndicators(.hidden)
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle("")
@@ -146,6 +149,22 @@ struct ClassesView: View {
             scrolledRow = nil
             if isSplit { router.classesSelection = nil }
         }
+        // On today, start at the last class that has begun with the next one right below it.
+        .task(id: scrollKey) { await scrollToNextClass() }
+    }
+
+    /// Changes when a different day or week of classes is on screen.
+    private var scrollKey: String {
+        "\(vm.selectedDay.timeIntervalSince1970)|\(vm.loadedWeek?.timeIntervalSince1970 ?? 0)|\(vm.filteredSessionsForSelectedDay.count)"
+    }
+
+    private func scrollToNextClass() async {
+        guard !vm.isShowingSkeleton,
+              let anchor = vm.scrollAnchor(in: vm.filteredSessionsForSelectedDay) else { return }
+        // Let the rows lay out first.
+        try? await Task.sleep(for: .milliseconds(150))
+        guard !Task.isCancelled else { return }
+        withAnimation(Motion.choose(Motion.ease, calm: calm)) { scrolledRow = anchor }
     }
 
     private var activeFilters: some View {
