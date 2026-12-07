@@ -18,7 +18,10 @@ struct ContentView: View {
                 WelcomeView()
                     .transition(.opacity)
             case .signedIn:
-                if let userId = auth.userId {
+                if auth.isChoosingNewPassword {
+                    NewPasswordView()
+                        .transition(.opacity)
+                } else if let userId = auth.userId {
                     SignedInRoot(userId: userId, isFresh: auth.isFreshSignIn)
                         .id(userId)
                         .transition(.opacity)
@@ -34,6 +37,7 @@ struct ContentView: View {
             }
         }
         .animation(Motion.fade, value: auth.phase)
+        .animation(Motion.fade, value: auth.isChoosingNewPassword)
         .environment(auth)
         .environment(handoff)
         .modifier(CalmMotionProvider())

@@ -190,7 +190,7 @@ struct AuthFlowView: View {
 
     private var codeStep: some View {
         AuthFormStep(focusKey: focusKey) {
-            AuthTitle(text: "enter your code")
+            AuthTitle(text: codeTitle)
             HStack(spacing: 6) {
                 Text("Sent to \(flow.destinationText)")
                     .font(Typo.font(16, .regular, relativeTo: .body))
@@ -215,6 +215,14 @@ struct AuthFlowView: View {
             .disabled(flow.isWorking)
             .authPrimaryAnchor()
             .padding(.top, 20)
+        }
+    }
+
+    private var codeTitle: String {
+        switch flow.codePurpose {
+        case .signIn: "enter your code"
+        case .signup: "confirm your email"
+        case .recovery: "reset your password"
         }
     }
 

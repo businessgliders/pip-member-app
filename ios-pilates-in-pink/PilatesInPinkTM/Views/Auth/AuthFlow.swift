@@ -8,6 +8,9 @@ import SwiftUI
 final class AuthFlow {
     enum Step: Hashable { case phone, email, code, create }
 
+    /// What a code step is for: it decides how the code is checked and resent.
+    enum CodePurpose: Equatable { case signIn, signup, recovery }
+
     enum Destination: Equatable {
         case phone(String)  // E.164
         case email(String)
@@ -33,6 +36,7 @@ final class AuthFlow {
     private(set) var isWorking = false
     private(set) var notice: Notice?
     private(set) var destination: Destination?
+    private(set) var codePurpose: CodePurpose = .signIn
     /// Bumped on a wrong code so the boxes shake.
     private(set) var wrongCodeCount = 0
     /// When the next code may be requested.
@@ -54,7 +58,7 @@ final class AuthFlow {
     var canSignIn: Bool { isEmailValid && !password.isEmpty }
 
     var canCreate: Bool {
-        isEmailValid && newPassword.count >= 6 && agreesToTerms
+        isEmailValid && newPassword.count >= 8 && agreesToTerms
     }
 
     static func isEmail(_ text: String) -> Bool {
@@ -140,7 +144,7 @@ final class AuthFlow {
         defer { isWorking = false }
         do {
             try await auth.sendPhoneCode(phone: phone)
-            codeSent(to: .phone(phone), isResend: isResend)
+            codeSent(to: .phone(phone), purpose: .signIn, isResend: isResend)
         } catch {
             if error is URLError {
                 setNotice(Notice(kind: .error, text: FriendlyError.fromAuth(error)))
@@ -196,7 +200,7 @@ final class AuthFlow {
         defer { isWorking = false }
         do {
             try await auth.sendEmailCode(email: target)
-            codeSent(to: .email(target), isResend: isResend)
+            codeSent(to: .email(target), purpose: .signIn, isResend: isResend)
         } catch {
             let lower = error.localizedDescription.lowercased()
             if lower.contains("signups not allowed") || lower.contains("not found") || lower.contains("otp_disabled") {
@@ -207,18 +211,20 @@ final class AuthFlow {
         }
     }
 
-    func sendReset(auth: AuthStore) async {
+    func sendReset(auth: AuthStore, isResend: Bool = false) async {
         guard !isWorking else { return }
         guard isEmailValid else {
             setNotice(Notice(kind: .error, text: "Enter your email first, then tap Forgot password."))
             return
         }
+        let target = trimmedEmail
         isWorking = true
         setNotice(nil)
         defer { isWorking = false }
         do {
-            try await auth.resetPassword(email: trimmedEmail)
-            setNotice(Notice(kind: .info, text: "Check your inbox — we've sent a link to reset your password."))
+            try await auth.resetPassword(email: target)
+            password = ""
+            codeSent(to: .email(target), purpose: .recovery, isResend: isResend)
         } catch {
             setNotice(Notice(kind: .error, text: FriendlyError.fromAuth(error)))
         }
@@ -226,8 +232,9 @@ final class AuthFlow {
 
     // MARK: B. Code
 
-    private func codeSent(to target: Destination, isResend: Bool) {
+    private func codeSent(to target: Destination, purpose: CodePurpose, isResend: Bool) {
         destination = target
+        codePurpose = purpose
         code = ""
         resendAvailableAt = Date().addingTimeInterval(TimeInterval(Motion.codeResendSeconds))
         if step != .code { go(.code) }
@@ -235,10 +242,25 @@ final class AuthFlow {
     }
 
     func resend(auth: AuthStore) async {
-        switch destination {
-        case .phone: await sendPhoneCode(auth: auth, isResend: true)
-        case .email: await sendEmailCode(auth: auth, isResend: true)
-        case nil: break
+        switch (codePurpose, destination) {
+        case (.recovery, .email): await sendReset(auth: auth, isResend: true)
+        case (.signup, .email(let email)): await resendSignupCode(auth: auth, email: email)
+        case (_, .phone): await sendPhoneCode(auth: auth, isResend: true)
+        case (_, .email): await sendEmailCode(auth: auth, isResend: true)
+        case (_, nil): break
+        }
+    }
+
+    private func resendSignupCode(auth: AuthStore, email: String) async {
+        guard !isWorking else { return }
+        isWorking = true
+        setNotice(nil)
+        defer { isWorking = false }
+        do {
+            try await auth.resendSignupCode(email: email)
+            codeSent(to: .email(email), purpose: .signup, isResend: true)
+        } catch {
+            setNotice(Notice(kind: .error, text: FriendlyError.fromAuth(error)))
         }
     }
 
@@ -253,9 +275,11 @@ final class AuthFlow {
         setNotice(nil)
         defer { isWorking = false }
         do {
-            switch destination {
-            case .phone(let phone): try await auth.verifyPhoneCode(phone: phone, code: code)
-            case .email(let email): try await auth.verifyEmailCode(email: email, code: code)
+            switch (codePurpose, destination) {
+            case (_, .phone(let phone)): try await auth.verifyPhoneCode(phone: phone, code: code)
+            case (.signIn, .email(let email)): try await auth.verifyEmailCode(email: email, code: code)
+            case (.signup, .email(let email)): try await auth.verifySignupCode(email: email, code: code)
+            case (.recovery, .email(let email)): try await auth.verifyRecoveryCode(email: email, code: code)
             }
         } catch {
             if error is URLError {
@@ -277,7 +301,7 @@ final class AuthFlow {
         guard canCreate else {
             if !agreesToTerms {
                 setNotice(Notice(kind: .error, text: "Please agree to the Terms and Privacy Policy to continue."))
-            } else if newPassword.count < 6 {
+            } else if newPassword.count < 8 {
                 setNotice(Notice(kind: .error, text: "Try a longer password — at least 8 characters."))
             }
             return
@@ -291,12 +315,9 @@ final class AuthFlow {
             OnboardingHandoff.createdAccount = true
             let hasSession = try await auth.signUp(email: trimmedEmail, password: newPassword)
             if !hasSession {
-                animate {
-                    password = ""
-                    history.removeAll()
-                    step = .email
-                    notice = Notice(kind: .info, text: "Check your inbox to confirm your email, then sign in.")
-                }
+                // Email confirmation is on: the email carries a 6-digit code.
+                password = ""
+                codeSent(to: .email(trimmedEmail), purpose: .signup, isResend: false)
                 Task {
                     try? await Task.sleep(for: .seconds(1.5))
                     if step != .create { newPassword = "" }

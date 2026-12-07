@@ -12,6 +12,8 @@ final class AuthStore {
     /// True when this signed-in phase began with a sign-in on this screen (not a session
     /// restored at launch). Drives the onboarding check and the finale.
     private(set) var isFreshSignIn = false
+    /// Signed in from a password-reset code: show "choose a new password" before Home.
+    private(set) var isChoosingNewPassword = false
     private var listener: Task<Void, Never>?
 
     init() {
@@ -33,6 +35,7 @@ final class AuthStore {
             phase = .signedIn
         } else {
             isFreshSignIn = false
+            isChoosingNewPassword = false
             user = nil
             phase = .signedOut
         }
@@ -80,9 +83,41 @@ final class AuthStore {
         return response.session != nil
     }
 
-    /// Emails a password-reset link.
+    /// Emails a 6-digit password-reset code (the template sends `{{ .Token }}`, never a link).
     func resetPassword(email: String) async throws {
         try await SupabaseService.client.auth.resetPasswordForEmail(email)
+    }
+
+    /// Checks a reset code. It signs the member in, so the root shows "choose a new password" first.
+    func verifyRecoveryCode(email: String, code: String) async throws {
+        isChoosingNewPassword = true
+        do {
+            _ = try await SupabaseService.client.auth.verifyOTP(email: email, token: code, type: .recovery)
+        } catch {
+            isChoosingNewPassword = false
+            throw error
+        }
+    }
+
+    func setNewPassword(_ password: String) async throws {
+        _ = try await SupabaseService.client.auth.update(user: UserAttributes(password: password))
+        isChoosingNewPassword = false
+    }
+
+    /// Keeps the old password and carries on to Home.
+    func skipNewPassword() {
+        isChoosingNewPassword = false
+    }
+
+    // MARK: Sign-up confirmation
+
+    /// Confirms a new account with the 6-digit code from the sign-up email.
+    func verifySignupCode(email: String, code: String) async throws {
+        _ = try await SupabaseService.client.auth.verifyOTP(email: email, token: code, type: .signup)
+    }
+
+    func resendSignupCode(email: String) async throws {
+        try await SupabaseService.client.auth.resend(email: email, type: .signup)
     }
 
     // MARK: One-time codes
