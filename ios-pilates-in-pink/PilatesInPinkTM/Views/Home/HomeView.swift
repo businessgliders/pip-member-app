@@ -16,6 +16,8 @@ struct HomeView: View {
     @State private var isScrolling = false
     @State private var safariLink: SafariLink?
     @State private var feed = HomeFeedStore()
+    /// The sheet has covered the photo, so the floating top bar gets a frosted backing.
+    @State private var isHeroCovered = false
 
     /// The studio's banners; the bundled welcome slide only before they've ever loaded.
     private var slides: [HeroSlide] {
@@ -33,9 +35,10 @@ struct HomeView: View {
                         .padding(.bottom, 8)
                     sheet
                 } else {
+                    // The photo stays put; the cream sheet slides up over it.
                     HeroCarousel(fold: fold.verticalFold(), isScrolling: isScrolling, slides: slides, onAction: handle)
-                        .containerRelativeFrame(.vertical) { height, _ in max(420, height * 0.55) }
-                        .overlay(alignment: .top) { topBar }
+                        .containerRelativeFrame(.vertical) { height, _ in Self.heroHeight(for: height) }
+                        .slideOverHeader(calm: calm)
 
                     sheet
                         .padding(.top, -Theme.sheetRadius)
@@ -43,6 +46,15 @@ struct HomeView: View {
             }
         }
         .scrollIndicators(.hidden)
+        .onScrollGeometryChange(for: Bool.self) { geo in
+            let offset = geo.contentOffset.y + geo.contentInsets.top
+            return offset > Self.heroHeight(for: geo.containerSize.height) - Theme.sheetRadius - (topBarTop + 52)
+        } action: { _, covered in
+            withAnimation(Motion.choose(Motion.fade, calm: calm)) { isHeroCovered = covered }
+        }
+        .overlay(alignment: .top) {
+            if !slides.isEmpty { floatingTopBar }
+        }
         .onScrollPhaseChange { _, phase in
             let scrolling = phase != .idle
             if scrolling != isScrolling { isScrolling = scrolling }
@@ -89,7 +101,26 @@ struct HomeView: View {
         }
     }
 
+    /// About half the screen, so the sheet and the next class show without scrolling.
+    static func heroHeight(for container: CGFloat) -> CGFloat {
+        max(360, container * 0.47)
+    }
+
     // MARK: Floating top bar
+
+    /// Floats over the photo, and stays when the sheet covers it, on frosted glass from then on
+    /// so the status bar and buttons stay readable.
+    private var floatingTopBar: some View {
+        topBar
+            .padding(.bottom, 8)
+            .background(alignment: .bottom) {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .overlay(alignment: .bottom) { Hairline() }
+                    .ignoresSafeArea(edges: .top)
+                    .opacity(isHeroCovered ? 1 : 0)
+            }
+    }
 
     private var topBar: some View {
         HStack(spacing: 10) {
@@ -147,6 +178,8 @@ struct HomeView: View {
 
     private var sheet: some View {
         VStack(alignment: .leading, spacing: 28) {
+            greeting
+                .riseIn(revealStep >= 1)
             if isRegular {
                 FoldColumns {
                     VStack(alignment: .leading, spacing: 14) {
@@ -162,15 +195,8 @@ struct HomeView: View {
                     .riseIn(revealStep >= 2)
                 }
             } else {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 14) {
-                        SectionHeader(text: "Up Next")
-                        reservationsCard
-                    }
-                    .riseIn(revealStep >= 1)
-                    creditsRow
-                        .riseIn(revealStep >= 2)
-                }
+                nextUp
+                    .riseIn(revealStep >= 2)
             }
             comingUp
                 .riseIn(revealStep >= 3)
@@ -182,13 +208,121 @@ struct HomeView: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 30)
+        .padding(.top, 26)
         .padding(.bottom, 24)
         .readableWidth(isRegular ? 1100 : Theme.readableWidth)
         .background(
             Theme.background,
             in: UnevenRoundedRectangle(topLeadingRadius: Theme.sheetRadius, topTrailingRadius: Theme.sheetRadius, style: .continuous)
         )
+    }
+
+    // MARK: Greeting and next class
+
+    /// "MONDAY, DECEMBER 7" / "Good evening, Gurpreen", with the credits pill on the right.
+    private var greeting: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(StudioTime.format(Date(), "EEEE, MMMM d").uppercased())
+                    .font(Typo.label)
+                    .tracking(1.4)
+                    .foregroundStyle(Theme.secondaryText)
+                Text(greetingText)
+                    .font(Typo.font(30, .light, relativeTo: .largeTitle))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 0)
+            if !isRegular { creditsPill }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var greetingText: String {
+        let hour = StudioTime.calendar.component(.hour, from: Date())
+        let part = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
+        guard store.profile != nil else { return part }
+        let name = auth.identity(with: store.profile).firstName
+        return name.isEmpty ? part : "\(part), \(name)"
+    }
+
+    /// "12 credits" / "Unlimited": always in view; opens the credits page.
+    private var creditsPill: some View {
+        Button { router.openMe(.credits) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: store.credits?.isUnlimited == true ? "infinity" : "circle.hexagongrid")
+                    .font(.system(size: 12, weight: .regular))
+                Group {
+                    if let credits = store.credits {
+                        Text(credits.chipLabel.uppercased())
+                            .contentTransition(.numericText())
+                            .animation(Motion.ease, value: credits.chipLabel)
+                    } else if store.hasLoadedCredits {
+                        Text("CREDITS")
+                    } else {
+                        Text("· · ·")
+                    }
+                }
+                .font(Typo.label)
+                .tracking(1.2)
+                .monospacedDigit()
+                .lineLimit(1)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .background(Theme.blush, in: Capsule())
+        }
+        .buttonStyle(PressableCardStyle())
+        .accessibilityLabel(store.credits.map { "Credits: \($0.chipLabel)" } ?? "Credits")
+        .accessibilityHint("Opens your credits")
+    }
+
+    /// The next booking as a ticket; the reservations card while loading, on error or when empty.
+    @ViewBuilder
+    private var nextUp: some View {
+        if store.hasLoadedBookings, let next = store.nextBooking {
+            NextClassTicket(
+                booking: next,
+                session: store.session(for: next),
+                reformerNumber: store.stationNumber(for: next.stationId),
+                moreCount: store.upcomingBookings.count - 1,
+                onOpen: {
+                    router.homePath.append(.classDetail(ClassRoute(sessionId: next.classSessionId, startsAt: next.startDate)))
+                },
+                onShowCard: { router.openCard() },
+                onSeeAll: { router.homePath.append(.reservations) }
+            )
+            .transition(.opacity)
+        } else if store.hasLoadedBookings, store.bookingsError == nil {
+            emptyTicket
+                .transition(.opacity)
+        } else {
+            reservationsCard
+        }
+    }
+
+    /// Nothing booked: the same ticket spot, inviting the next booking.
+    private var emptyTicket: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("YOUR NEXT CLASS")
+                .font(Typo.label)
+                .tracking(1.4)
+                .foregroundStyle(Theme.secondaryText)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Book your next class")
+                    .font(Typo.font(26, .light, relativeTo: .title2))
+                    .foregroundStyle(Theme.ink)
+                Text("Your reformer is waiting.")
+                    .font(Typo.secondary)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Button("Book a Class") { router.openClasses() }
+                .buttonStyle(PillButtonStyle())
+                .padding(.top, 4)
+        }
+        .cardStyle(padding: 20)
     }
 
     private var reservationsCard: some View {

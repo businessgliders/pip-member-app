@@ -82,7 +82,9 @@ struct ClassDetailView: View {
         ScrollViewReader { reader in
             ScrollView {
                 VStack(spacing: 0) {
+                    // The photo stays put; the sheet slides up over it.
                     hero(fraction: 0.4)
+                        .slideOverHeader(calm: calm)
                     sheetSurface {
                         if let session = vm.session {
                             header(session)

@@ -93,8 +93,12 @@ struct UpcomingClassCard: View {
                         .foregroundStyle(Theme.secondaryText)
                         .lineLimit(1)
                 }
-                status
-                    .padding(.top, 2)
+                HStack(alignment: .center, spacing: 6) {
+                    status
+                    Spacer(minLength: 0)
+                    actionPill
+                }
+                .padding(.top, 2)
             }
             .padding(14)
         }
@@ -116,14 +120,39 @@ struct UpcomingClassCard: View {
                 .font(Typo.font(13, .medium, relativeTo: .footnote))
                 .foregroundStyle(Theme.caramel)
         } else if session.isFull {
-            Text("Full · join waitlist")
+            Text("Full")
                 .font(Typo.font(13, .regular, relativeTo: .footnote))
                 .foregroundStyle(Theme.secondaryText)
         } else {
-            Text(session.spotsLeft == 1 ? "1 spot left" : "\(session.spotsLeft) spots left")
+            Text(session.spotsLeft == 1 ? "1 left" : "\(session.spotsLeft) left")
                 .font(Typo.font(13, .regular, relativeTo: .footnote))
                 .monospacedDigit()
                 .foregroundStyle(Theme.ink)
+        }
+    }
+}
+
+extension UpcomingClassCard {
+    /// "BOOK" or "WAITLIST": the whole card opens the reformer picker, this just says so.
+    @ViewBuilder
+    fileprivate var actionPill: some View {
+        if !session.isBooked && !session.isWaitlisted {
+            let isFull = session.isFull
+            Text(isFull ? "WAITLIST" : "BOOK")
+                .font(Typo.font(11, .medium, relativeTo: .caption2))
+                .tracking(1.3)
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(isFull ? Theme.ink : Theme.primaryLabel)
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .background {
+                    if isFull {
+                        Capsule().strokeBorder(Theme.hairline, lineWidth: 1)
+                    } else {
+                        Capsule().fill(Theme.primaryFill)
+                    }
+                }
         }
     }
 }

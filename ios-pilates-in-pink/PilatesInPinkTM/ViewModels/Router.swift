@@ -55,7 +55,7 @@ final class Router {
     var classesSelection: ClassRoute?
 
     enum TabSource: String {
-        case tabBar, openClasses, openMe
+        case tabBar, openClasses, openMe, openCard
     }
 
     /// The single place `selectedTab` changes.
@@ -116,6 +116,12 @@ final class Router {
         case .card: cardPath.append(route)
         case .me: mePath.append(route)
         }
+    }
+
+    /// Opens the member card (the QR shown at the front desk).
+    func openCard() {
+        guard select(.card, source: .openCard) else { return }
+        cardPath = []
     }
 
     func openMe(_ route: AppRoute? = nil) {
