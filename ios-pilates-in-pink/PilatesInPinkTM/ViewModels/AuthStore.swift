@@ -140,6 +140,20 @@ final class AuthStore {
         _ = try await SupabaseService.client.auth.verifyOTP(phone: phone, token: code, type: .sms)
     }
 
+    enum DeleteAccountError: Error { case staffAccount, failed }
+
+    /// Deletes the member's account on the server (the `delete-account` Edge Function anonymises
+    /// the profile, cancels future bookings, then removes the sign-in), then signs out here.
+    func deleteAccount() async throws {
+        do {
+            try await SupabaseService.client.functions.invoke("delete-account", options: FunctionInvokeOptions(method: .post))
+        } catch let FunctionsError.httpError(_, data) {
+            let body = String(data: data, encoding: .utf8) ?? ""
+            throw body.contains("staff_account") ? DeleteAccountError.staffAccount : DeleteAccountError.failed
+        }
+        await signOut()
+    }
+
     func signOut() async {
         do {
             try await SupabaseService.client.auth.signOut()

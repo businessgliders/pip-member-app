@@ -156,6 +156,8 @@ struct AccountDetailsView: View {
     @Environment(AuthStore.self) private var auth
     @Environment(StudioStore.self) private var store
     @State private var isConfirmingSignOut = false
+    @State private var isConfirmingDelete = false
+    @State private var isDeleting = false
     @State private var choosesPhoto = false
     @State private var isUploadingPhoto = false
     @State private var editsBirthday = false
@@ -247,6 +249,18 @@ struct AccountDetailsView: View {
                     .buttonStyle(PillButtonStyle(kind: .secondary))
                     .padding(.top, 16)
 
+                Button {
+                    isConfirmingDelete = true
+                } label: {
+                    if isDeleting { ProgressView().tint(Theme.secondaryText) } else { Text("Delete account") }
+                }
+                .font(Typo.font(15, .regular, relativeTo: .callout))
+                .foregroundStyle(Theme.secondaryText)
+                .underline(true, color: Theme.secondaryText.opacity(0.4))
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .disabled(isDeleting)
+
                 about
                     .padding(.top, 28)
             }
@@ -262,6 +276,12 @@ struct AccountDetailsView: View {
             Button("Sign out", role: .destructive) { Task { await auth.signOut() } }
             Button("Stay signed in", role: .cancel) {}
         }
+        .alert("Delete your account?", isPresented: $isConfirmingDelete) {
+            Button("Delete account", role: .destructive) { deleteAccount() }
+            Button("Keep my account", role: .cancel) {}
+        } message: {
+            Text("This removes your sign-in, photo and contact details, cancels your upcoming classes and waitlist spots, and ends your membership. Any credits left are lost. This can't be undone.")
+        }
         .photoChooser(isPresented: $choosesPhoto) { image in upload(image) }
         .sheet(isPresented: $editsBirthday) {
             BirthdayEditor(initial: store.profile?.birthdayDate) {
@@ -272,7 +292,24 @@ struct AccountDetailsView: View {
         .animation(Motion.fade, value: notice)
     }
 
-    private func upload(_ image: UIImage) {
+    private func deleteAccount() {
+        isDeleting = true
+        notice = nil
+        Task {
+            defer { isDeleting = false }
+            do {
+                try await auth.deleteAccount()
+                // Signed out: the root returns to the welcome screen.
+            } catch AuthStore.DeleteAccountError.staffAccount {
+                notice = "Staff accounts can't be deleted from the app. Ask the studio owner to remove you in the CRM."
+            } catch {
+                print("Delete account failed: \(error.localizedDescription)")
+                notice = "We couldn't delete your account just now. Please try again, or email support@pilatesinpinkstudio.com."
+            }
+        }
+    }
+
+        private func upload(_ image: UIImage) {
         guard let userId = auth.userId, let jpeg = MemberPhoto.jpeg(from: image) else {
             notice = "That photo didn't work — try another one."
             return

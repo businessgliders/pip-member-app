@@ -138,11 +138,11 @@ All calls go through `StudioService`. Map error codes to friendly copy in `Frien
 
 ## 8. Backlog, in order
 
-1. **Email codes everywhere (was "Rork 1.7.2"):**
+1. ✅ **Email codes everywhere (was "Rork 1.7.2")** — built 2026-12-06; needs the Supabase email templates to send `{{ .Token }}` to test end to end:
    - After `signUp` with no session, show the code step, then `verifyOTP(email:token:type: .signup)`. Resend with `auth.resend(email:type: .signup)`.
    - "Forgot password?": `resetPasswordForEmail(email)` (no redirect), then the code step, then `verifyOTP(type: .recovery)`, then a "choose a new password" screen that calls `auth.update(user: UserAttributes(password:))`.
    - Each code step remembers its type (signup / recovery / email / sms) for verify and resend.
-2. **Delete account (required by Apple before App Store review):** Me → Account → Delete account, with a confirm step. Needs a new database function plus an Edge Function, because deleting the auth user needs the service role on the server. Keep booking history anonymised; don't hard-delete ledger rows.
+2. ✅ **Delete account (required by Apple before App Store review)** — built 2026-12-06: `public.delete_my_account()` + Edge Function `delete-account` (copies in `supabase/`); not yet tested with a real test account. Me → Account → Delete account, with a confirm step. Needs a new database function plus an Edge Function, because deleting the auth user needs the service role on the server. Keep booking history anonymised; don't hard-delete ledger rows.
 3. **TestFlight round 1** (internal testers: the founders and a few staff).
 4. **Phone sign-in on:** the "What's your name?" step for brand-new phone users is already covered by onboarding. Verify it once Twilio is live.
 5. **Waitlist auto-booking and push notifications:** database work first (promotion when a spot frees, priority tiers), then APNs registration and notification preferences.
