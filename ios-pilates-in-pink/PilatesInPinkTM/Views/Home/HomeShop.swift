@@ -1,82 +1,97 @@
 import SwiftUI
 
-// Home's shop pieces: a one-line nudge under the next class (only when the database has
-// something worth saying), and a sideways row of offers. Copy is worded from
-// `get_shop_insights` / `get_shop_products`; no maths here.
+// Home's shop pieces, kept quiet so classes lead: one offer line under the next class (also
+// posted to the inbox), a slim row of shop cards near the bottom and a one-line merch card.
+// Copy is worded from `get_shop_insights` / `get_shop_products`; no maths here.
 
-/// A slim card under "Up next": the intro for new faces, savings for regulars, a top-up when low.
-struct HomeShopNudge: View {
-    let shop: ShopStore
-    let onTap: () -> Void
+/// The one offer worth saying right now, if any: the intro for new faces, savings for
+/// regulars, a top-up when low. Shown under "Up next" and as a message in the inbox.
+struct ShopOffer: Equatable {
+    /// Stable per offer, so the inbox dot shows once for each new offer.
+    let id: String
+    let icon: String
+    let title: String
+    let detail: String
+    let action: String
+    /// Opens this plan's sheet; nil means "open the Shop".
+    let product: ShopProduct?
 
-    var body: some View {
-        if let content {
-            Button(action: onTap) {
-                HStack(spacing: 14) {
-                    Image(systemName: content.icon)
-                        .font(.system(size: 16, weight: .light))
-                        .foregroundStyle(Theme.ink)
-                        .frame(width: 40, height: 40)
-                        .background(Theme.background, in: Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(content.title)
-                            .font(Typo.font(16, .medium, relativeTo: .headline))
-                            .foregroundStyle(Theme.ink)
-                            .monospacedDigit()
-                            .multilineTextAlignment(.leading)
-                        Text(content.detail)
-                            .font(Typo.secondary)
-                            .foregroundStyle(Theme.secondaryText)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                    }
-                    Spacer(minLength: 8)
-                    Text(content.action.uppercased())
-                        .font(Typo.font(11, .medium, relativeTo: .caption2))
-                        .tracking(1.3)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .foregroundStyle(Theme.primaryLabel)
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                        .background(Theme.primaryFill, in: Capsule())
-                }
-                .padding(14)
-                .background(Theme.blush, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-            }
-            .buttonStyle(PressableCardStyle())
-            .accessibilityElement(children: .combine)
-            .transition(.opacity)
-        }
-    }
+    static func == (a: ShopOffer, b: ShopOffer) -> Bool { a.id == b.id }
 
-    private struct Content {
-        let icon: String
-        let title: String
-        let detail: String
-        let action: String
-    }
-
-    private var content: Content? {
+    static func current(_ shop: ShopStore) -> ShopOffer? {
         guard let insights = shop.insights, !insights.unlimited else { return nil }
         switch insights.kind {
         case .intro:
             guard let intro = shop.intro else { return nil }
-            return Content(icon: "sparkles", title: "New here? Start with \(intro.name)",
-                           detail: "\(intro.creditsText) for \(intro.priceText).", action: "See offer")
+            return ShopOffer(id: "intro-\(intro.id)", icon: "sparkles",
+                             title: "New here? Start with \(intro.name)",
+                             detail: "\(intro.creditsText) for \(intro.priceText).",
+                             action: "See offer", product: intro)
         case .saveWithMembership, .upgrade:
             guard let plan = shop.recommended, insights.savings > 0 else { break }
-            return Content(icon: "arrow.up.right", title: "Save \(ShopProduct.money(insights.savings)) a month",
-                           detail: "\(plan.name) suits how often you come.", action: "See plan")
+            return ShopOffer(id: "save-\(plan.id)", icon: "arrow.up.right",
+                             title: "Save \(ShopProduct.money(insights.savings)) a month",
+                             detail: "\(plan.name) suits how often you come.",
+                             action: "See plan", product: plan)
         default:
             break
         }
         if insights.low {
             let left = insights.credits == 0 ? "You're out of classes" : (insights.credits == 1 ? "1 class left" : "\(insights.credits) classes left")
-            return Content(icon: "circle.hexagongrid", title: left,
-                           detail: "Top up so you never miss a class.", action: "Top up")
+            return ShopOffer(id: "low-\(insights.credits)", icon: "circle.hexagongrid", title: left,
+                             detail: "Top up so you never miss a class.", action: "Top up", product: nil)
         }
         return nil
+    }
+}
+
+/// The last offer the member has seen in the inbox (drives the dot on the envelope).
+enum OfferInbox {
+    static let seenKey = "inbox.seenOfferId"
+}
+
+/// A slim card under "Up next".
+struct HomeShopNudge: View {
+    let offer: ShopOffer
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 14) {
+                Image(systemName: offer.icon)
+                    .font(.system(size: 16, weight: .light))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.background, in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(offer.title)
+                        .font(Typo.font(16, .medium, relativeTo: .headline))
+                        .foregroundStyle(Theme.ink)
+                        .monospacedDigit()
+                        .multilineTextAlignment(.leading)
+                    Text(offer.detail)
+                        .font(Typo.secondary)
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 8)
+                Text(offer.action.uppercased())
+                    .font(Typo.font(11, .medium, relativeTo: .caption2))
+                    .tracking(1.3)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .foregroundStyle(Theme.primaryLabel)
+                    .padding(.horizontal, 12)
+                    .frame(height: 30)
+                    .background(Theme.primaryFill, in: Capsule())
+            }
+            .padding(14)
+            .background(Theme.blush, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        }
+        .buttonStyle(PressableCardStyle())
+        .accessibilityElement(children: .combine)
+        .transition(.opacity)
     }
 }
 
@@ -87,20 +102,16 @@ struct ShopPromo: Identifiable {
     let title: String
     let detail: String
     var photo: String? = nil
+    var icon: String = "bag"
     var product: ShopProduct? = nil
 
-    var isDark: Bool { photo == nil }
-
-    /// What to show this member, most relevant first.
-    static func items(for shop: ShopStore) -> [ShopPromo] {
+    /// What to show this member, most relevant first, minus whatever the offer line already says.
+    /// Three at most: Home points to the Shop rather than being one.
+    static func items(for shop: ShopStore, excluding offer: ShopOffer?) -> [ShopPromo] {
         var items: [ShopPromo] = []
         let insights = shop.insights
-        if let plan = shop.recommended, insights?.kind == .saveWithMembership || insights?.kind == .upgrade,
-           let savings = insights?.savings, savings > 0 {
-            items.append(ShopPromo(id: "pick", eyebrow: "Picked for you", title: "Save \(ShopProduct.money(savings))/mo",
-                                   detail: plan.name, product: plan))
-        }
-        if let intro = shop.intro {
+        let shown = offer?.product?.id
+        if let intro = shop.intro, intro.id != shown, insights?.kind == .intro {
             items.append(ShopPromo(id: "intro", eyebrow: shop.isReturning ? "Welcome back" : "New here",
                                    title: intro.name, detail: "\(intro.creditsText) · \(intro.priceText)",
                                    photo: "class_intro_wide", product: intro))
@@ -110,65 +121,113 @@ struct ShopPromo: Identifiable {
                                    detail: from.perClassText ?? "Fresh classes every month",
                                    photo: "hero_2"))
         }
-        if let obsessed = shop.obsessed, !obsessed.isMine {
-            items.append(ShopPromo(id: "obsessed", eyebrow: "Unlimited", title: obsessed.name,
-                                   detail: "\(obsessed.priceText)\(obsessed.priceSuffix ?? "") · come every day", product: obsessed))
-        }
         if let pack = shop.packs.first, insights?.unlimited != true {
             items.append(ShopPromo(id: "packs", eyebrow: "Class packs", title: "From \(pack.priceText)",
                                    detail: "No commitment", photo: "class_sculpt_wide"))
         }
         if let gift = shop.giftCard {
-            items.append(ShopPromo(id: "gift", eyebrow: "Gift cards", title: "Give the gift of Pilates",
-                                   detail: gift.priceText, photo: "hero_4", product: gift))
+            items.append(ShopPromo(id: "gift", eyebrow: "Gift cards", title: "Give Pilates",
+                                   detail: gift.priceText, photo: "hero_4", icon: "gift", product: gift))
         }
-        return items
+        return Array(items.prefix(3))
     }
 }
 
+/// Compact: a small, softened photo beside the words, on the plain card colour, so the row
+/// reads as a list of options rather than a wall of ads.
 struct ShopPromoCard: View {
     let promo: ShopPromo
-    private let accent = Color(hex: 0xDDA683)
 
     var body: some View {
-        Color.clear
-            .frame(height: 176)
-            .background {
-                if let photo = promo.photo {
-                    StudioPhoto(name: photo, fallbacks: ["studio_brampton"], tone: .deep)
-                        .overlay {
-                            LinearGradient(stops: [
-                                .init(color: .clear, location: 0.15),
-                                .init(color: .black.opacity(0.65), location: 1)
-                            ], startPoint: .top, endPoint: .bottom)
-                        }
-                } else {
-                    ZStack {
-                        Theme.fixedInk
-                        Image("grain").resizable().scaledToFill().opacity(0.08).blendMode(.screen)
+        HStack(spacing: 12) {
+            Color.clear
+                .frame(width: 56, height: 56)
+                .overlay {
+                    if let photo = promo.photo {
+                        StudioPhoto(name: photo, fallbacks: ["studio_brampton"])
+                            .mutedPhoto()
+                    } else {
+                        Image(systemName: promo.icon)
+                            .font(.system(size: 18, weight: .light))
+                            .foregroundStyle(Theme.ink)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Theme.blush)
                     }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(promo.eyebrow.uppercased())
+                    .font(Typo.font(11, .medium, relativeTo: .caption2))
+                    .tracking(1.3)
+                    .foregroundStyle(Theme.secondaryText)
+                Text(promo.title)
+                    .font(Typo.font(16, .medium, relativeTo: .headline))
+                    .foregroundStyle(Theme.ink)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                Text(promo.detail)
+                    .font(Typo.font(13, .regular, relativeTo: .footnote))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
             }
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(promo.eyebrow.uppercased())
-                        .font(Typo.label)
-                        .tracking(1.4)
-                        .foregroundStyle(promo.isDark ? accent : .white.opacity(0.85))
-                    Text(promo.title)
-                        .font(Typo.serif(22, relativeTo: .title3))
-                        .foregroundStyle(promo.isDark ? Theme.cream : .white)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Text(promo.detail)
-                        .font(Typo.font(13, .regular, relativeTo: .footnote))
-                        .monospacedDigit()
-                        .foregroundStyle(promo.isDark ? Theme.cream.opacity(0.75) : .white.opacity(0.85))
-                        .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Merch on Home is one line: three small pieces, a name, a chevron. The Shop's Merch aisle has the rest.
+struct MerchStrip: View {
+    let items: [MerchProduct]
+
+    var body: some View {
+        HStack(spacing: 14) {
+            HStack(spacing: -14) {
+                ForEach(items.prefix(3)) { item in
+                    Color.clear
+                        .frame(width: 44, height: 44)
+                        .overlay { MerchPhoto(item: item, alignment: .top).mutedPhoto() }
+                        .clipShape(Circle())
+                        .overlay(Circle().strokeBorder(Theme.card, lineWidth: 2))
                 }
-                .padding(16)
             }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-            .accessibilityElement(children: .combine)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Studio Merch")
+                    .font(Typo.font(16, .medium, relativeTo: .headline))
+                    .foregroundStyle(Theme.ink)
+                Text(subtitle)
+                    .font(Typo.font(13, .regular, relativeTo: .footnote))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .light))
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .padding(12)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the Merch aisle")
+    }
+
+    private var subtitle: String {
+        let names = items.prefix(2).map { $0.name.lowercased() }
+        let lead = names.isEmpty ? "Wear the movement" : "\(names.joined(separator: ", ")) and more"
+        return lead.prefix(1).uppercased() + lead.dropFirst()
+    }
+}
+
+extension View {
+    /// Softens shop photos so they sit behind the class photos: less colour, a warm cream wash.
+    func mutedPhoto() -> some View {
+        self
+            .saturation(0.55)
+            .overlay(Theme.background.opacity(0.18))
     }
 }

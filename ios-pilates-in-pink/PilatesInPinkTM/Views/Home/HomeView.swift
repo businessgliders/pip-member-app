@@ -20,7 +20,8 @@ struct HomeView: View {
     /// The sheet has covered the photo, so the floating top bar gets a frosted backing.
     @State private var isHeroCovered = false
     @State private var selectedPlan: ShopProduct?
-    @State private var selectedMerch: MerchProduct?
+    /// The last offer opened in the inbox; a newer offer puts a dot on the envelope.
+    @AppStorage(OfferInbox.seenKey) private var seenOfferId = ""
     /// Explore Classes starts folded to one line of class names.
     @AppStorage("home.exploreExpanded") private var isExploreExpanded = false
 
@@ -84,9 +85,6 @@ struct HomeView: View {
         }
         .safariSheet($safariLink)
         .sheet(item: $selectedPlan) { PlanSheet(product: $0) }
-        .sheet(item: $selectedMerch) { item in
-            MerchSheet(item: item, pairWith: shop.merch(slug: item.pairWithSlug)) { selectedMerch = $0 }
-        }
         .task(id: handoff.isSplashActive) { await revealSections() }
         .task { await feed.refresh() }
         // A booking, cancel or waitlist change elsewhere updates the "Coming up" cards.
@@ -95,7 +93,7 @@ struct HomeView: View {
 
     private func revealSections() async {
         guard !handoff.isSplashActive, revealStep == 0 else { return }
-        for step in 1...7 {
+        for step in 1...6 {
             withAnimation(Motion.choose(Motion.easeLong, calm: calm)) { revealStep = step }
             try? await Task.sleep(for: .seconds(Motion.sectionStagger))
         }
@@ -167,12 +165,30 @@ struct HomeView: View {
 
             Spacer()
 
-            GlassCircleButton(systemImage: "envelope", label: "Notifications") {
+            GlassCircleButton(systemImage: "envelope", label: hasNewOffer ? "Notifications, 1 new" : "Notifications") {
                 router.homePath.append(.notifications)
+            }
+            .overlay(alignment: .topTrailing) {
+                if hasNewOffer {
+                    Circle()
+                        .fill(Theme.pink)
+                        .frame(width: 10, height: 10)
+                        .overlay(Circle().strokeBorder(Theme.cream, lineWidth: 1.5))
+                        .offset(x: -6, y: 6)
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                }
             }
         }
         .padding(.horizontal, 16)
         .padding(.top, topBarTop)
+    }
+
+    private var offer: ShopOffer? { ShopOffer.current(shop) }
+
+    private var hasNewOffer: Bool {
+        guard let offer else { return false }
+        return offer.id != seenOfferId
     }
 
     /// Below the status bar, and below any camera cut-out that reaches into the bar.
@@ -207,7 +223,9 @@ struct HomeView: View {
             } else {
                 VStack(spacing: Theme.gap) {
                     nextUp
-                    HomeShopNudge(shop: shop) { openShopNudge() }
+                    if let offer {
+                        HomeShopNudge(offer: offer) { open(offer) }
+                    }
                 }
                 .riseIn(revealStep >= 2)
             }
@@ -215,16 +233,13 @@ struct HomeView: View {
                 studioNews
                     .riseIn(revealStep >= 3)
             }
+            // Classes first; the shop sits quietly underneath.
             comingUp
                 .riseIn(revealStep >= 4)
-            shopRow
-                .riseIn(revealStep >= 5)
-            if !shop.merch.isEmpty {
-                merchRow
-                    .riseIn(revealStep >= 6)
-            }
             exploreClasses
-                .riseIn(revealStep >= 7)
+                .riseIn(revealStep >= 5)
+            shopRow
+                .riseIn(revealStep >= 6)
         }
         .padding(.horizontal, 20)
         .padding(.top, 26)
@@ -544,41 +559,26 @@ struct HomeView: View {
 
     // MARK: Shop and merch rows
 
-    private func openShopNudge() {
-        // Same order as the nudge's wording: intro, then savings, then a top-up.
-        let insights = shop.insights
-        if let plan = shop.recommended,
-           insights?.kind == .intro || ((insights?.kind == .saveWithMembership || insights?.kind == .upgrade) && (insights?.savings ?? 0) > 0) {
-            selectedPlan = plan
-        } else {
-            router.openShop()
-        }
+    private func open(_ offer: ShopOffer) {
+        if let product = offer.product { selectedPlan = product } else { router.openShop() }
     }
 
+    /// Small cards and a one-line merch card: there when wanted, never louder than the classes.
     private var shopRow: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HomeRowHeader(title: "The Studio Shop", actionTitle: "Shop") { router.openShop() }
-            let promos = ShopPromo.items(for: shop)
+            HomeRowHeader(title: "Studio Shop", actionTitle: "Shop") { router.openShop() }
             if !shop.hasLoaded {
-                HomeCarouselRow(items: [0, 1, 2].map(SkeletonID.init), count: isRegular ? 7 : 4, span: 2) { _ in
-                    SkeletonBlock(height: 176, radius: Theme.cardRadius)
-                }
+                SkeletonBlock(height: 76, radius: Theme.cardRadius)
             } else {
-                HomeCarouselRow(items: promos, count: isRegular ? 7 : 4, span: 3) { promo in
+                HomeCarouselRow(items: ShopPromo.items(for: shop, excluding: offer), count: isRegular ? 7 : 4, span: 3) { promo in
                     Button {
                         if let product = promo.product { selectedPlan = product } else { router.openShop() }
                     } label: { ShopPromoCard(promo: promo) }
                         .buttonStyle(PressableCardStyle())
                 }
             }
-        }
-    }
-
-    private var merchRow: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HomeRowHeader(title: "Studio Merch", actionTitle: "Shop all") { router.openShop(.merch) }
-            HomeCarouselRow(items: shop.merch, count: isRegular ? 11 : 7, span: 2) { item in
-                Button { selectedMerch = item } label: { MerchTile(item: item) }
+            if !shop.merch.isEmpty {
+                Button { router.openShop(.merch) } label: { MerchStrip(items: shop.merch) }
                     .buttonStyle(PressableCardStyle())
             }
         }

@@ -443,32 +443,35 @@ private struct BirthdayEditor: View {
 // MARK: - Notifications
 
 struct NotificationsView: View {
+    @Environment(ShopStore.self) private var shop
+    @Environment(Router.self) private var router
+    @AppStorage(OfferInbox.seenKey) private var seenOfferId = ""
+    @State private var selectedPlan: ShopProduct?
+
+    private var offer: ShopOffer? { ShopOffer.current(shop) }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 PushedHeader(title: "Notifications")
                 VStack(spacing: 0) {
-                    HStack(alignment: .top, spacing: 14) {
-                        BrandMark(size: 26)
-                            .frame(width: 48, height: 48)
-                            .background(Theme.blush, in: Circle())
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text("Welcome to Pilates in Pink™")
-                                    .font(Typo.font(16, .medium, relativeTo: .headline))
+                    // Any live offer sits on top, the same one Home shows under your next class.
+                    if let offer {
+                        Button { open(offer) } label: {
+                            message(title: offer.title, date: "Today", body: offer.detail,
+                                    isNew: offer.id != seenOfferId, action: offer.action) {
+                                Image(systemName: offer.icon)
+                                    .font(.system(size: 18, weight: .light))
                                     .foregroundStyle(Theme.ink)
-                                Spacer(minLength: 8)
-                                Text(StudioTime.format(Date(), "MMM d"))
-                                    .font(Typo.font(13, .regular, relativeTo: .footnote))
-                                    .foregroundStyle(Theme.secondaryText)
                             }
-                            Text("Book your class and choose your exact reformer — right from your phone. See you in the studio.")
-                                .font(Typo.secondary)
-                                .foregroundStyle(Theme.secondaryText)
-                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        .buttonStyle(PressableCardStyle())
+                        Hairline()
                     }
-                    .padding(.vertical, 18)
+                    message(title: "Welcome to Pilates in Pink™", date: StudioTime.format(Date(), "MMM d"),
+                            body: "Book your class and choose your exact reformer — right from your phone. See you in the studio.") {
+                        BrandMark(size: 26)
+                    }
                 }
                 .padding(.horizontal, 18)
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
@@ -481,5 +484,62 @@ struct NotificationsView: View {
         .scrollIndicators(.hidden)
         .background(Theme.background.ignoresSafeArea())
         .pushedScreenChrome()
+        .sheet(item: $selectedPlan) { PlanSheet(product: $0) }
+        .task { await shop.load() }
+        // Seen once the inbox is open; the dot leaves Home after a moment so it's noticed here first.
+        .onDisappear { if let offer { seenOfferId = offer.id } }
+    }
+
+    private func open(_ offer: ShopOffer) {
+        seenOfferId = offer.id
+        if let product = offer.product { selectedPlan = product } else { router.openShop() }
+    }
+
+    private func message<Icon: View>(title: String, date: String, body: String, isNew: Bool = false,
+                                     action: String? = nil, @ViewBuilder icon: () -> Icon) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            icon()
+                .frame(width: 48, height: 48)
+                .background(Theme.blush, in: Circle())
+                .overlay(alignment: .topTrailing) {
+                    if isNew {
+                        Circle().fill(Theme.pink)
+                            .frame(width: 10, height: 10)
+                            .overlay(Circle().strokeBorder(Theme.card, lineWidth: 1.5))
+                            .accessibilityLabel("New")
+                    }
+                }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title)
+                        .font(Typo.font(16, .medium, relativeTo: .headline))
+                        .foregroundStyle(Theme.ink)
+                        .monospacedDigit()
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 8)
+                    Text(date)
+                        .font(Typo.font(13, .regular, relativeTo: .footnote))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                Text(body)
+                    .font(Typo.secondary)
+                    .foregroundStyle(Theme.secondaryText)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let action {
+                    Text(action.uppercased())
+                        .font(Typo.font(11, .medium, relativeTo: .caption2))
+                        .tracking(1.3)
+                        .foregroundStyle(Theme.primaryLabel)
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .background(Theme.primaryFill, in: Capsule())
+                        .padding(.top, 6)
+                }
+            }
+        }
+        .padding(.vertical, 18)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
