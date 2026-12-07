@@ -122,9 +122,11 @@ final class AuthStore {
 
     // MARK: One-time codes
 
-    /// Emails a 6-digit sign-in code to an existing member (never creates an account).
+    /// Emails a 6-digit sign-in code. Like phone codes, a new email gets an account: the
+    /// database links it to an existing studio profile or makes one, and onboarding asks
+    /// for the name and terms.
     func sendEmailCode(email: String) async throws {
-        try await SupabaseService.client.auth.signInWithOTP(email: email, shouldCreateUser: false)
+        try await SupabaseService.client.auth.signInWithOTP(email: email, shouldCreateUser: true)
     }
 
     func verifyEmailCode(email: String, code: String) async throws {

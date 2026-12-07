@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Full-screen sign-in, opened from the welcome screen's LOG IN OR SIGN UP pill.
-/// A. phone → B. code; A2. email + password (or an email code, or a reset link);
-/// C. create account. Once signed in, the root takes over (onboarding or Home).
+/// A. phone → B. code; A2. email → B. code (passwordless, like phone);
+/// A3. "Use a password": email + password, Forgot password (a reset code); C. create account. Once signed in, the root takes over (onboarding or Home).
 struct AuthFlowView: View {
     let onClose: () -> Void
 
@@ -14,7 +14,7 @@ struct AuthFlowView: View {
     @FocusState private var focus: Field?
     @FocusState private var codeFocused: Bool
 
-    private enum Field: Hashable { case phone, email, password, newEmail }
+    private enum Field: Hashable { case phone, email, passwordEmail, password, newEmail }
 
     /// The focused field, from focus state (nil = keyboard down).
     private var focusKey: String? {
@@ -33,6 +33,7 @@ struct AuthFlowView: View {
                     switch flow.step {
                     case .phone: phoneStep.transition(.authStep(calm: calm))
                     case .email: emailStep.transition(.authStep(calm: calm))
+                    case .password: passwordStep.transition(.authStep(calm: calm))
                     case .code: codeStep.transition(.authStep(calm: calm))
                     case .create: createStep.transition(.authStep(calm: calm))
                     }
@@ -62,7 +63,8 @@ struct AuthFlowView: View {
         try? await Task.sleep(for: .seconds(Motion.short))
         switch flow.step {
         case .phone: focus = .phone
-        case .email: focus = flow.trimmedEmail.isEmpty ? .email : .password
+        case .email: focus = .email
+        case .password: focus = flow.trimmedEmail.isEmpty ? .passwordEmail : .password
         case .code:
             focus = nil
             codeFocused = true
@@ -137,20 +139,55 @@ struct AuthFlowView: View {
         }
     }
 
-    // MARK: A2. Email
+    // MARK: A2. Email (passwordless, the same as phone)
 
     private var emailStep: some View {
         AuthFormStep(focusKey: focusKey) {
             AuthTitle(text: "what's your email?")
+            AuthFieldBox(isFocused: focus == .email) {
+                TextField("", text: $flow.email, prompt: authPrompt("Email"))
+                    .textContentType(.emailAddress)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.continue)
+                    .focused($focus, equals: .email)
+                    .onSubmit { run { await flow.sendEmailCode(auth: auth) } }
+            }
+            .padding(.top, 28)
+            AuthFootnote(text: "We'll email you a 6-digit code. No password needed.")
+                .padding(.top, 8)
+            noticeView
+            Button {
+                run { await flow.sendEmailCode(auth: auth) }
+            } label: {
+                if flow.isWorking { workingLabel } else { Text("CONTINUE") }
+            }
+            .buttonStyle(CreamPillButtonStyle())
+            .disabled(!flow.isEmailValid || flow.isWorking)
+            .authPrimaryAnchor()
+            .padding(.top, 20)
+            AuthLinks {
+                Button("Use phone number instead") { flow.switchTo(.phone) }
+                Button("Use a password") { flow.switchTo(.password) }
+            }
+        }
+    }
+
+    // MARK: A3. Email + password ("Use a password")
+
+    private var passwordStep: some View {
+        AuthFormStep(focusKey: focusKey) {
+            AuthTitle(text: "sign in with a password")
             VStack(spacing: 12) {
-                AuthFieldBox(isFocused: focus == .email) {
+                AuthFieldBox(isFocused: focus == .passwordEmail) {
                     TextField("", text: $flow.email, prompt: authPrompt("Email"))
                         .textContentType(.username)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .submitLabel(.next)
-                        .focused($focus, equals: .email)
+                        .focused($focus, equals: .passwordEmail)
                         .onSubmit { focus = .password }
                 }
                 AuthFieldBox(isFocused: focus == .password) {
@@ -178,8 +215,7 @@ struct AuthFlowView: View {
             .authPrimaryAnchor()
             .padding(.top, 16)
             AuthLinks {
-                Button("Email me a code instead") { run { await flow.sendEmailCode(auth: auth) } }
-                    .disabled(flow.isWorking)
+                Button("Email me a code instead") { flow.switchTo(.email) }
                 Button("Use phone number instead") { flow.switchTo(.phone) }
                 Button("New here? Create an account") { flow.startCreate() }
             }

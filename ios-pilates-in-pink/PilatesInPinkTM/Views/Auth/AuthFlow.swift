@@ -2,11 +2,12 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// State for the full-screen, phone-first sign-in: phone → code, or email + password,
-/// or email code, or create account. Holds no rules — Supabase decides everything.
+/// State for the full-screen, phone-first sign-in. Passwordless by default: phone → code,
+/// or email → code. "Use a password" opens email + password (with reset and create account).
+/// Holds no rules — Supabase decides everything.
 @Observable
 final class AuthFlow {
-    enum Step: Hashable { case phone, email, code, create }
+    enum Step: Hashable { case phone, email, password, code, create }
 
     /// What a code step is for: it decides how the code is checked and resent.
     enum CodePurpose: Equatable { case signIn, signup, recovery }
@@ -160,7 +161,7 @@ final class AuthFlow {
         }
     }
 
-    // MARK: A2. Email
+    // MARK: A2. Email code (default) and email + password ("Use a password")
 
     func signIn(auth: AuthStore) async {
         guard !isWorking else { return }
@@ -203,8 +204,8 @@ final class AuthFlow {
             codeSent(to: .email(target), purpose: .signIn, isResend: isResend)
         } catch {
             let lower = error.localizedDescription.lowercased()
-            if lower.contains("signups not allowed") || lower.contains("not found") || lower.contains("otp_disabled") {
-                setNotice(Notice(kind: .error, text: "We couldn't find an account for that email — create one below."))
+            if lower.contains("signups not allowed") || lower.contains("otp_disabled") {
+                setNotice(Notice(kind: .error, text: "Email codes aren't available right now — use a password instead."))
             } else {
                 setNotice(Notice(kind: .error, text: FriendlyError.fromAuth(error)))
             }
