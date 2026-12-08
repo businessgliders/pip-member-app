@@ -225,6 +225,13 @@ struct HomeView: View {
         return !shop.hasPlan || insights.low
     }
 
+    /// No membership (pay-as-you-go, intro, or nothing yet): the Studio Shop goes above Coming Up.
+    /// Waits for the shop to load so the order doesn't jump for members.
+    private var shopFirst: Bool {
+        guard shop.hasLoaded, let insights = shop.insights else { return false }
+        return !shop.hasPlan && !insights.unlimited
+    }
+
     private var hasNewOffer: Bool {
         guard let offer else { return false }
         return offer.id != seenOfferId
@@ -272,11 +279,18 @@ struct HomeView: View {
                 studioNews
                     .riseIn(revealStep >= 3)
             }
-            // Classes first; the shop sits quietly underneath.
-            comingUp
-                .riseIn(revealStep >= 4)
-            shopRow
-                .riseIn(revealStep >= 5)
+            // Members see their classes first; people without a plan see the shop first.
+            if shopFirst {
+                shopRow
+                    .riseIn(revealStep >= 4)
+                comingUp
+                    .riseIn(revealStep >= 5)
+            } else {
+                comingUp
+                    .riseIn(revealStep >= 4)
+                shopRow
+                    .riseIn(revealStep >= 5)
+            }
             exploreClasses
                 .riseIn(revealStep >= 6)
         }
@@ -522,7 +536,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             HomeRowHeader(title: "Coming Up", actionTitle: "Schedule") { router.openClasses() }
             if !feed.hasLoadedUpcoming {
-                HomeCarouselRow(items: [0, 1, 2].map(SkeletonID.init), count: isRegular ? 9 : 5, span: 2) { _ in
+                HomeCarouselRow(items: [0, 1, 2].map(SkeletonID.init), count: 9, span: isRegular ? 2 : 4) { _ in
                     UpcomingClassSkeleton()
                 }
             } else if feed.upcoming.isEmpty {
@@ -531,7 +545,8 @@ struct HomeView: View {
                     .foregroundStyle(Theme.secondaryText)
                     .cardStyle(padding: 16)
             } else {
-                HomeCarouselRow(items: feed.upcoming, count: isRegular ? 9 : 5, span: 2) { session in
+                // Phone: two and a quarter cards, wide enough for "9 spots left" beside Book.
+                HomeCarouselRow(items: feed.upcoming, count: 9, span: isRegular ? 2 : 4) { session in
                     Button { openClass(session) } label: { UpcomingClassCard(session: session) }
                         .buttonStyle(PressableCardStyle())
                 }

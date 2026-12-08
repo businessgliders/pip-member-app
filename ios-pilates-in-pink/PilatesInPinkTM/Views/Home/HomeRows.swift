@@ -97,38 +97,42 @@ struct HomeCarouselRow<Item: Identifiable, Card: View>: View {
 struct UpcomingClassCard: View {
     let session: ScheduleSession
 
+    /// Compact: a slim photo band, day and time on one line, the class name, then spots and Book.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear
-                .frame(height: 96)
+                .frame(height: 56)
                 .overlay { StudioPhoto(name: session.photoName).mutedPhoto() }
                 .clipped()
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text(StudioTime.relativeDay(session.startDate).uppercased())
-                    .font(Typo.label)
-                    .tracking(1.2)
-                    .foregroundStyle(Theme.secondaryText)
-                    .lineLimit(1)
-                Text(StudioTime.time(session.startDate))
-                    .font(Typo.font(22, .light, relativeTo: .title3))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(StudioTime.relativeDay(session.startDate).uppercased())
+                        .font(Typo.label)
+                        .tracking(1.2)
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(1)
+                    Text(StudioTime.time(session.startDate))
+                        .font(Typo.font(15, .medium, relativeTo: .subheadline))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
+                }
+                .minimumScaleFactor(0.8)
                 Text(session.name)
-                    .font(Typo.font(15, .medium, relativeTo: .headline))
+                    .font(Typo.font(15, .regular, relativeTo: .headline))
                     .foregroundStyle(Theme.ink)
-                    .lineLimit(2, reservesSpace: true)
+                    .lineLimit(1)
                     .multilineTextAlignment(.leading)
                 HStack(alignment: .center, spacing: 6) {
                     status
                     Spacer(minLength: 0)
                     actionPill
                 }
-                .padding(.top, 2)
+                .padding(.top, 4)
             }
-            .padding(14)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card)
@@ -144,19 +148,21 @@ struct UpcomingClassCard: View {
                 .font(Typo.font(13, .medium, relativeTo: .footnote))
                 .foregroundStyle(Theme.caramel)
         } else if session.isWaitlisted {
-            Text("On the waitlist")
+            Text("Waitlisted")
                 .font(Typo.font(13, .medium, relativeTo: .footnote))
                 .foregroundStyle(Theme.caramel)
         } else if session.isFull {
             Text("Full")
                 .font(Typo.font(13, .regular, relativeTo: .footnote))
                 .foregroundStyle(Theme.secondaryText)
-        } else if session.spotsLeft <= 3 {
-            // Only worth saying when it's nearly full.
-            Text(session.spotsLeft == 1 ? "1 left" : "\(session.spotsLeft) left")
-                .font(Typo.font(13, .regular, relativeTo: .footnote))
+        } else {
+            // Always shown; caramel once it's nearly full.
+            Text(session.spotsLeft == 1 ? "1 spot left" : "\(session.spotsLeft) spots left")
+                .font(Typo.font(13, session.spotsLeft <= 3 ? .medium : .regular, relativeTo: .footnote))
                 .monospacedDigit()
-                .foregroundStyle(Theme.caramel)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .foregroundStyle(session.spotsLeft <= 3 ? Theme.caramel : Theme.secondaryText)
         }
     }
 }
@@ -174,7 +180,7 @@ extension UpcomingClassCard {
                 .fixedSize()
                 .foregroundStyle(isFull ? Theme.ink : Theme.primaryLabel)
                 .padding(.horizontal, 12)
-                .frame(height: 28)
+                .frame(height: 26)
                 .background {
                     if isFull {
                         Capsule().strokeBorder(Theme.hairline, lineWidth: 1)
@@ -189,13 +195,13 @@ extension UpcomingClassCard {
 struct UpcomingClassSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Theme.taken.frame(height: 96)
-            VStack(alignment: .leading, spacing: 10) {
-                SkeletonBlock(width: 90, height: 10)
-                SkeletonBlock(width: 130, height: 14)
+            Theme.taken.frame(height: 56)
+            VStack(alignment: .leading, spacing: 8) {
+                SkeletonBlock(width: 110, height: 10)
+                SkeletonBlock(width: 130, height: 13)
                 SkeletonBlock(width: 70, height: 12)
             }
-            .padding(14)
+            .padding(12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.card)
