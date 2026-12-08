@@ -96,6 +96,8 @@ struct HomeCarouselRow<Item: Identifiable, Card: View>: View {
 
 struct UpcomingClassCard: View {
     let session: ScheduleSession
+    /// Matches the times or classes they usually book (from the database).
+    var isUsual = false
 
     /// Compact: a slim photo band, day and time on one line, the class name, then spots and Book.
     var body: some View {
@@ -103,6 +105,18 @@ struct UpcomingClassCard: View {
             Color.clear
                 .frame(height: 56)
                 .overlay { StudioPhoto(name: session.photoName).mutedPhoto() }
+                .overlay(alignment: .topLeading) {
+                    if isUsual {
+                        Text("YOUR USUAL")
+                            .font(Typo.font(10, .medium, relativeTo: .caption2))
+                            .tracking(1.2)
+                            .foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 8)
+                            .frame(height: 20)
+                            .background(Theme.background.opacity(0.92), in: Capsule())
+                            .padding(8)
+                    }
+                }
                 .clipped()
 
             VStack(alignment: .leading, spacing: 4) {
@@ -207,6 +221,122 @@ struct UpcomingClassSkeleton: View {
         .background(Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .accessibilityHidden(true)
+    }
+}
+
+// MARK: Rebook and plan
+
+/// "Same time next week?": next week's twin of the class they just did, one tap to the reformer picker.
+struct RebookCard: View {
+    let rhythm: MemberRhythm
+    let onBook: () -> Void
+
+    var body: some View {
+        Button(action: onBook) {
+            HStack(spacing: 14) {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 16, weight: .light))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.blush, in: Circle())
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Same time next week?")
+                        .font(Typo.font(16, .medium, relativeTo: .headline))
+                        .foregroundStyle(Theme.ink)
+                    Text(detail)
+                        .font(Typo.font(13, .regular, relativeTo: .footnote))
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 8)
+                Text("BOOK")
+                    .font(Typo.font(11, .medium, relativeTo: .caption2))
+                    .tracking(1.3)
+                    .fixedSize()
+                    .foregroundStyle(Theme.primaryLabel)
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(Theme.primaryFill, in: Capsule())
+            }
+            .cardStyle(padding: 16)
+        }
+        .buttonStyle(PressableCardStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the class to pick your reformer")
+    }
+
+    private var detail: String {
+        var parts: [String] = []
+        if let name = rhythm.rebookClassName { parts.append(name) }
+        if let date = rhythm.rebookDate { parts.append(StudioTime.format(date, "EEE h:mm a")) }
+        var line = parts.joined(separator: " · ")
+        if let instructor = rhythm.rebookInstructorName, !instructor.isEmpty { line += " with \(instructor)" }
+        return line
+    }
+}
+
+/// This month on their membership: "2 of 10 classes used · renews Dec 28", with a slim bar.
+/// Unlimited members see how many they've taken instead.
+struct PlanProgressRow: View {
+    let rhythm: MemberRhythm
+    let onOpen: () -> Void
+
+    var body: some View {
+        Button(action: onOpen) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text((rhythm.planName ?? "Your plan").uppercased())
+                        .font(Typo.label)
+                        .tracking(1.2)
+                        .foregroundStyle(Theme.caramel)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    if let renews = rhythm.renewsDate {
+                        Text("Renews \(StudioTime.format(renews, "MMM d"))")
+                            .font(Typo.font(12, .regular, relativeTo: .caption))
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                Text(usageLine)
+                    .font(Typo.font(16, .regular, relativeTo: .body))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.ink)
+                if let total = rhythm.planCreditsPerCycle, total > 0, !rhythm.unlimited {
+                    ProgressBar(fraction: Double(min(used, total)) / Double(total))
+                }
+            }
+            .cardStyle(padding: 16)
+        }
+        .buttonStyle(PressableCardStyle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private var used: Int { rhythm.planUsedThisCycle ?? 0 }
+
+    private var usageLine: String {
+        if rhythm.unlimited || rhythm.planCreditsPerCycle == nil {
+            return used == 1 ? "1 class this month" : "\(used) classes this month"
+        }
+        return "\(used) of \(rhythm.planCreditsPerCycle ?? 0) classes used this month"
+    }
+}
+
+private struct ProgressBar: View {
+    let fraction: Double
+
+    var body: some View {
+        Capsule()
+            .fill(Theme.blush)
+            .frame(height: 6)
+            .overlay(alignment: .leading) {
+                GeometryReader { proxy in
+                    Capsule()
+                        .fill(Theme.caramel)
+                        .frame(width: max(6, proxy.size.width * fraction))
+                }
+            }
+            .accessibilityHidden(true)
     }
 }
 

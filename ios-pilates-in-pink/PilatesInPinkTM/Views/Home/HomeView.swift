@@ -257,18 +257,22 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         SectionHeader(text: "Up Next")
                         reservationsCard
+                        rebook
                     }
                     .riseIn(revealStep >= 1)
                 } trailing: {
                     VStack(alignment: .leading, spacing: 14) {
                         SectionHeader(text: "Credits")
                         creditsRow
+                        planProgress
                     }
                     .riseIn(revealStep >= 2)
                 }
             } else {
                 VStack(spacing: Theme.gap) {
                     nextUp
+                    rebook
+                    planProgress
                     if let offer = homeOffer {
                         HomeShopNudge(offer: offer) { open(offer) }
                     }
@@ -390,6 +394,24 @@ struct HomeView: View {
                 .transition(.opacity)
         } else {
             reservationsCard
+        }
+    }
+
+    @ViewBuilder
+    private var rebook: some View {
+        if let rhythm = feed.rhythm, let id = rhythm.rebookSessionId, let date = rhythm.rebookDate {
+            RebookCard(rhythm: rhythm) {
+                router.homePath.append(.classDetail(ClassRoute(sessionId: id, startsAt: date)))
+            }
+            .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder
+    private var planProgress: some View {
+        if let rhythm = feed.rhythm, rhythm.hasPlan {
+            PlanProgressRow(rhythm: rhythm) { router.openMe(.credits) }
+                .transition(.opacity)
         }
     }
 
@@ -547,7 +569,7 @@ struct HomeView: View {
             } else {
                 // Phone: two and a quarter cards, wide enough for "9 spots left" beside Book.
                 HomeCarouselRow(items: feed.upcoming, count: 9, span: isRegular ? 2 : 4) { session in
-                    Button { openClass(session) } label: { UpcomingClassCard(session: session) }
+                    Button { openClass(session) } label: { UpcomingClassCard(session: session, isUsual: feed.isUsual(session)) }
                         .buttonStyle(PressableCardStyle())
                 }
             }

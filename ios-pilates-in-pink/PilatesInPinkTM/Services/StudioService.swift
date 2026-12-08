@@ -79,6 +79,17 @@ nonisolated struct StudioService: Sendable {
         return try decode(ShopInsights.self, from: response.data)
     }
 
+    /// "Same time next week?", their usual classes, and this month's plan usage.
+    func myRhythm() async throws -> MemberRhythm? {
+        let response = try await client
+            .rpc("get_my_rhythm", params: OrganizationParams(p_organization_id: StudioConstants.organizationId))
+            .execute()
+        if let rows = try? decode([MemberRhythm].self, from: response.data) {
+            return rows.first
+        }
+        return try decode(MemberRhythm.self, from: response.data)
+    }
+
     /// Studio merch (picked up at the studio).
     func merchProducts() async throws -> [MerchProduct] {
         let response = try await client
