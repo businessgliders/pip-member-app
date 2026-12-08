@@ -7,6 +7,8 @@ enum StudioInfo {
     static let addressLines = ["6161 Mayfield Road, Unit 105", "Brampton, ON L6P 2W8"]
     static let phoneDisplay = "(866) 757-7465"
     static let phoneURL = URL(string: "tel://18667577465")
+    /// Text messages go to the same number; it must be text-enabled with the phone provider.
+    static let smsURL = URL(string: "sms:+18667577465")
     static let website = URL(string: "https://www.pilatesinpinkstudio.com")
     static let contactPage = URL(string: "https://www.pilatesinpinkstudio.com/contact")
     /// Help & Support opens a message to this inbox.

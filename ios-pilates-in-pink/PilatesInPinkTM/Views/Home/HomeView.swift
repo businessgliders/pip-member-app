@@ -20,7 +20,7 @@ struct HomeView: View {
     /// The sheet has covered the photo, so the floating top bar gets a frosted backing.
     @State private var isHeroCovered = false
     @State private var selectedPlan: ShopProduct?
-    /// The last offer opened in the inbox; a newer offer puts a dot on the envelope.
+    /// The last offer opened in the inbox; a newer offer puts a dot on the bell.
     @AppStorage(OfferInbox.seenKey) private var seenOfferId = ""
     /// Explore Classes starts folded to one line of class names.
     @AppStorage("home.exploreExpanded") private var isExploreExpanded = false
@@ -139,19 +139,7 @@ struct HomeView: View {
 
     private var topBar: some View {
         HStack(spacing: 10) {
-            Button { router.openMe() } label: {
-                GlassCircle {
-                    MemberAvatar(path: store.profile?.photoUrl) {
-                        Text(auth.identity(with: store.profile).initials)
-                            .font(Typo.font(15, .medium, relativeTo: .subheadline))
-                            .foregroundStyle(Theme.ink)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    .padding(store.profile?.photoUrl?.isEmpty == false ? 3 : 0)
-                }
-            }
-            .buttonStyle(PressableCardStyle())
-            .accessibilityLabel("Your profile")
+            contactMenu
 
             if fold.verticalFold() == nil { Spacer() }
 
@@ -172,7 +160,7 @@ struct HomeView: View {
 
             Spacer()
 
-            GlassCircleButton(systemImage: "envelope", label: hasNewOffer ? "Notifications, 1 new" : "Notifications") {
+            GlassCircleButton(systemImage: "bell", label: hasNewOffer ? "Notifications, 1 new" : "Notifications") {
                 router.homePath.append(.notifications)
             }
             .overlay(alignment: .topTrailing) {
@@ -192,6 +180,30 @@ struct HomeView: View {
     }
 
     private var offer: ShopOffer? { ShopOffer.current(shop) }
+
+    /// Reach the studio: text, call or get directions, from a small menu.
+    private var contactMenu: some View {
+        Menu {
+            if let sms = StudioInfo.smsURL {
+                Link(destination: sms) { Label("Text the studio", systemImage: "message") }
+            }
+            if let call = StudioInfo.phoneURL {
+                Link(destination: call) { Label("Call \(StudioInfo.phoneDisplay)", systemImage: "phone") }
+            }
+            if let maps = StudioInfo.mapsURL {
+                Link(destination: maps) { Label("Directions", systemImage: "map") }
+            }
+        } label: {
+            Image(systemName: "phone.bubble")
+                .font(.system(size: 16, weight: .regular))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .menuOrder(.fixed)
+        .glass(Circle(), interactive: true)
+        .accessibilityLabel("Contact the studio")
+    }
 
     /// Home shows an offer on its first few visits only; after that it lives in the inbox.
     private static let offerVisits = 3

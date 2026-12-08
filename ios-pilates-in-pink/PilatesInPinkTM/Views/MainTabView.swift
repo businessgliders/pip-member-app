@@ -9,6 +9,8 @@ struct MainTabView: View {
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.scenePhase) private var scenePhase
     @State private var wasInBackground = false
+    /// Their photo, cut to a small circle, for the Me tab.
+    @State private var tabPhoto: UIImage?
 
     var body: some View {
         // The tab bar writes the selection only through the router, which logs every change.
@@ -59,6 +61,7 @@ struct MainTabView: View {
         .task { await shop.load() }
         // Bookings and cancellations change usage and balance, so the suggestions follow.
         .onChange(of: store.scheduleVersion) { _, _ in Task { await shop.refreshInsights() } }
+        .task(id: "\(store.profile?.photoUrl ?? "")#\(MemberPhotoCache.shared.version)") { await loadTabPhoto() }
         .task {
             await store.refreshAll()
             await store.loadClassTypesIfNeeded()
@@ -77,14 +80,51 @@ struct MainTabView: View {
     }
 
     /// Icon-only in the tab bar (title kept for VoiceOver); titled in the iPad / inner-display sidebar.
+    /// The Me tab shows their own photo once they've added one.
     @ViewBuilder
     private func tabLabel(_ tab: AppTab) -> some View {
-        if hSize == .regular {
+        if tab == .me, let tabPhoto {
+            if hSize == .regular {
+                Label { Text(tab.title) } icon: { Image(uiImage: tabPhoto).renderingMode(.original) }
+            } else {
+                Label { Text(tab.title) } icon: { Image(uiImage: tabPhoto).renderingMode(.original) }
+                    .labelStyle(.iconOnly)
+            }
+        } else if hSize == .regular {
             Label(tab.title, systemImage: tab.icon)
         } else {
             Label(tab.title, systemImage: tab.icon)
                 .labelStyle(.iconOnly)
         }
+    }
+
+    private func loadTabPhoto() async {
+        guard let path = store.profile?.photoUrl?.trimmingCharacters(in: .whitespacesAndNewlines), !path.isEmpty else {
+            tabPhoto = nil
+            return
+        }
+        let photos = MemberPhotoCache.shared
+        var source = photos.cached(path: path)
+        if source == nil { source = await photos.load(path: path) }
+        guard let source else { return }
+        tabPhoto = Self.circle(source, diameter: 28)
+    }
+
+    /// A tab-bar-sized round crop with a thin cream ring, drawn once.
+    private static func circle(_ image: UIImage, diameter: CGFloat) -> UIImage {
+        let size = CGSize(width: diameter, height: diameter)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            let rect = CGRect(origin: .zero, size: size)
+            UIBezierPath(ovalIn: rect).addClip()
+            let scale = max(diameter / image.size.width, diameter / image.size.height)
+            let drawn = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            image.draw(in: CGRect(x: (diameter - drawn.width) / 2, y: (diameter - drawn.height) / 2,
+                                  width: drawn.width, height: drawn.height))
+            UIColor(Theme.cream).setStroke()
+            let ring = UIBezierPath(ovalIn: rect.insetBy(dx: 0.75, dy: 0.75))
+            ring.lineWidth = 1.5
+            ring.stroke()
+        }.withRenderingMode(.alwaysOriginal)
     }
 }
 
