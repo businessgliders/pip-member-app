@@ -225,13 +225,6 @@ struct HomeView: View {
         return !shop.hasPlan || insights.low
     }
 
-    /// No membership (pay-as-you-go, intro, or nothing yet): the Studio Shop goes above Coming Up.
-    /// Waits for the shop to load so the order doesn't jump for members.
-    private var shopFirst: Bool {
-        guard shop.hasLoaded, let insights = shop.insights else { return false }
-        return !shop.hasPlan && !insights.unlimited
-    }
-
     private var hasNewOffer: Bool {
         guard let offer else { return false }
         return offer.id != seenOfferId
@@ -283,19 +276,12 @@ struct HomeView: View {
                 studioNews
                     .riseIn(revealStep >= 3)
             }
-            // Members see their classes first; people without a plan see the shop first.
-            if shopFirst {
-                shopRow
-                    .riseIn(revealStep >= 4)
-                comingUp
-                    .riseIn(revealStep >= 5)
-            } else {
-                comingUp
-                    .riseIn(revealStep >= 4)
-                shopRow
-                    .riseIn(revealStep >= 5)
-            }
+            // Classes first; the shop sits quietly underneath.
+            comingUp
+                .riseIn(revealStep >= 4)
             exploreClasses
+                .riseIn(revealStep >= 5)
+            shopRow
                 .riseIn(revealStep >= 6)
         }
         .padding(.horizontal, 20)
@@ -412,15 +398,29 @@ struct HomeView: View {
         if let rhythm = feed.rhythm, rhythm.hasPlan {
             PlanProgressRow(rhythm: rhythm) { router.openMe(.credits) }
                 .transition(.opacity)
+        } else if let rhythm = feed.rhythm, rhythm.monthCount > 0 {
+            MonthProgressRow(rhythm: rhythm) { router.openMe(.credits) }
+                .transition(.opacity)
         }
     }
+
+    private var isLapsed: Bool { feed.rhythm?.lapsed ?? false }
 
     /// Nothing booked: the same ticket spot, inviting the next booking.
     private var emptyTicket: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Your reformer is waiting.")
-                .font(Typo.font(24, .light, relativeTo: .title2))
-                .foregroundStyle(Theme.ink)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(isLapsed ? "We've missed you." : "Your reformer is waiting.")
+                    .font(Typo.font(24, .light, relativeTo: .title2))
+                    .foregroundStyle(Theme.ink)
+                // A gentle nudge after 10 quiet days (decided in the database), never a guilt trip.
+                if isLapsed, let days = feed.rhythm?.daysSinceLastClass {
+                    Text("It's been \(days) days since your last class. Your reformer is waiting.")
+                        .font(Typo.secondary)
+                        .foregroundStyle(Theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Button("Book a Class") { router.openClasses() }
                 .buttonStyle(PillButtonStyle())
         }
@@ -582,7 +582,7 @@ struct HomeView: View {
             FoldHeader(title: "Explore Classes", isExpanded: $isExploreExpanded, hint: "Shows class photos")
 
             if isExploreExpanded {
-                HomeCarouselRow(items: ClassFamily.allCases, count: isRegular ? 15 : 9, span: 2) { family in
+                HomeCarouselRow(items: feed.families, count: isRegular ? 15 : 9, span: 2) { family in
                     Button { router.openClasses(family: family) } label: { ClassFamilyTile(family: family) }
                         .buttonStyle(PressableCardStyle())
                 }
@@ -590,7 +590,7 @@ struct HomeView: View {
             } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
-                        ForEach(ClassFamily.allCases) { family in
+                        ForEach(feed.families) { family in
                             Button { router.openClasses(family: family) } label: {
                                 Text(family.displayName)
                                     .font(Typo.font(14, .medium, relativeTo: .subheadline))

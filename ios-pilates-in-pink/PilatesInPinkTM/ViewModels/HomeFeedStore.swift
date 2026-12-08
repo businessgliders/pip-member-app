@@ -9,6 +9,8 @@ final class HomeFeedStore {
     private(set) var hasLoadedUpcoming = false
     private(set) var cards: [HomeCard] = []
     private(set) var rhythm: MemberRhythm?
+    /// Explore Classes order: Intro first, then the busiest classes of the last 90 days.
+    private(set) var families: [ClassFamily] = HomeFeedStore.order(ClassFamily.allCases, by: [:])
     private let service = StudioService()
 
     /// How many classes the "Coming up" row shows.
@@ -17,7 +19,29 @@ final class HomeFeedStore {
     func refresh() async {
         async let classes: Void = refreshUpcoming()
         async let news: Void = refreshCards()
-        _ = await (classes, news)
+        async let popular: Void = refreshPopularity()
+        _ = await (classes, news, popular)
+    }
+
+    func refreshPopularity() async {
+        let service = self.service
+        guard case .success(let rows) = await captureResult({ try await service.classPopularity() }) else { return }
+        var counts: [ClassFamily: Int] = [:]
+        for row in rows {
+            if let family = ClassFamily.from(code: row.classCode, name: row.className) {
+                counts[family, default: 0] += row.recentBookings ?? 0
+            }
+        }
+        let ordered = Self.order(ClassFamily.allCases, by: counts)
+        if ordered != families { families = ordered }
+    }
+
+    /// Intro pinned first; the rest busiest first, ties in the usual order.
+    nonisolated static func order(_ all: [ClassFamily], by counts: [ClassFamily: Int]) -> [ClassFamily] {
+        let rest = all.filter { $0 != .intro }.enumerated()
+            .sorted { (counts[$0.element] ?? 0, -$0.offset) > (counts[$1.element] ?? 0, -$1.offset) }
+            .map(\.element)
+        return (all.contains(.intro) ? [.intro] : []) + rest
     }
 
     func refreshUpcoming() async {

@@ -15,10 +15,22 @@ nonisolated struct MemberRhythm: Decodable, Equatable, Sendable {
     let planIsUnlimited: Bool?
     let planUsedThisCycle: Int?
     let planRenewsAt: String?
+    let classesThisMonth: Int?
+    let daysSinceLastClass: Int?
+    let isLapsed: Bool?
 
     var rebookDate: Date? { StudioTime.parse(rebookStartsAt) }
     var renewsDate: Date? { StudioTime.parse(planRenewsAt) }
     var usual: Set<String> { Set((usualSessionIds ?? []).map { $0.lowercased() }) }
     var hasPlan: Bool { planName != nil && planUsedThisCycle != nil }
     var unlimited: Bool { planIsUnlimited ?? false }
+    var monthCount: Int { classesThisMonth ?? 0 }
+    var lapsed: Bool { isLapsed ?? false }
+}
+
+/// One row from `get_class_popularity`: recent bookings per class type, for ordering Explore.
+nonisolated struct ClassPopularity: Decodable, Sendable {
+    let classCode: String?
+    let className: String?
+    let recentBookings: Int?
 }

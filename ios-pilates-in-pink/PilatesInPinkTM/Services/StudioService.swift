@@ -90,6 +90,14 @@ nonisolated struct StudioService: Sendable {
         return try decode(MemberRhythm.self, from: response.data)
     }
 
+    /// Recent bookings per class type at the studio (counts only), for ordering Explore Classes.
+    func classPopularity() async throws -> [ClassPopularity] {
+        let response = try await client
+            .rpc("get_class_popularity", params: LocationParams(p_location_id: StudioConstants.locationId))
+            .execute()
+        return try decode([ClassPopularity].self, from: response.data)
+    }
+
     /// Studio merch (picked up at the studio).
     func merchProducts() async throws -> [MerchProduct] {
         let response = try await client
@@ -241,6 +249,10 @@ nonisolated private struct ScheduleParams: Encodable, Sendable {
 
 nonisolated private struct SessionParams: Encodable, Sendable {
     let p_session_id: String
+}
+
+nonisolated private struct LocationParams: Encodable, Sendable {
+    let p_location_id: String
 }
 
 nonisolated private struct OrganizationParams: Encodable, Sendable {

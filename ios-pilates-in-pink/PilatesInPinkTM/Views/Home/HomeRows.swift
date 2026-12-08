@@ -138,6 +138,10 @@ struct UpcomingClassCard: View {
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                     .multilineTextAlignment(.leading)
+                Text(instructorLine)
+                    .font(Typo.font(12, .regular, relativeTo: .caption))
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
                 HStack(alignment: .center, spacing: 6) {
                     status
                     Spacer(minLength: 0)
@@ -152,6 +156,12 @@ struct UpcomingClassCard: View {
         .background(Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+
+    /// "with Sajia" (first name only), or a quiet placeholder so every card is the same height.
+    private var instructorLine: String {
+        guard let name = session.instructorName?.split(separator: " ").first, !name.isEmpty else { return " " }
+        return "with \(name)"
     }
 
     @ViewBuilder
@@ -319,6 +329,44 @@ struct PlanProgressRow: View {
             return used == 1 ? "1 class this month" : "\(used) classes this month"
         }
         return "\(used) of \(rhythm.planCreditsPerCycle ?? 0) classes used this month"
+    }
+}
+
+/// For members without a plan: how many classes this month, one soft dot per class.
+struct MonthProgressRow: View {
+    let rhythm: MemberRhythm
+    let onOpen: () -> Void
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(alignment: .center, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(StudioTime.format(Date(), "MMMM").uppercased())
+                        .font(Typo.label)
+                        .tracking(1.2)
+                        .foregroundStyle(Theme.caramel)
+                    Text(rhythm.monthCount == 1 ? "1 class this month" : "\(rhythm.monthCount) classes this month")
+                        .font(Typo.font(16, .regular, relativeTo: .body))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.ink)
+                }
+                Spacer(minLength: 8)
+                HStack(spacing: 5) {
+                    ForEach(0..<min(rhythm.monthCount, 8), id: \.self) { _ in
+                        Circle().fill(Theme.caramel).frame(width: 8, height: 8)
+                    }
+                    if rhythm.monthCount > 8 {
+                        Text("+\(rhythm.monthCount - 8)")
+                            .font(Typo.font(12, .medium, relativeTo: .caption))
+                            .foregroundStyle(Theme.caramel)
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+            .cardStyle(padding: 16)
+        }
+        .buttonStyle(PressableCardStyle())
+        .accessibilityElement(children: .combine)
     }
 }
 
